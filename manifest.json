@@ -1,0 +1,16 @@
+{
+  "name": "GTU BBA Academic OS",
+  "short_name": "GTU BBA",
+  "description": "3-Year GTU BBA Study Materials, 75% Attendance Guardian, Timetable & Marks Hub",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "faviconBBA_PDF.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

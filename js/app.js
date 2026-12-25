@@ -446,34 +446,40 @@ const App = (() => {
     const pdfView = document.getElementById('pdfTrackerView');
     const marksView = document.getElementById('marksHubView');
     const calcView = document.getElementById('calculatorView');
+    const attendView = document.getElementById('attendanceView');
     const btnPdf = document.getElementById('tabPdfBtn');
     const btnMarks = document.getElementById('tabMarksBtn');
     const btnCalc = document.getElementById('tabCalcBtn');
+    const btnAttend = document.getElementById('tabAttendBtn');
     const bNavMaterials = document.getElementById('bNavMaterials');
     const bNavMarks = document.getElementById('bNavMarks');
     const bNavCalc = document.getElementById('bNavCalc');
+    const bNavAttend = document.getElementById('bNavAttend');
 
-    [btnPdf, btnMarks, btnCalc, bNavMaterials, bNavMarks, bNavCalc].forEach(el => {
+    [btnPdf, btnMarks, btnCalc, btnAttend, bNavMaterials, bNavMarks, bNavCalc, bNavAttend].forEach(el => {
       if (el) el.classList.remove('active');
     });
 
+    [pdfView, marksView, calcView, attendView].forEach(v => {
+      if (v) { v.style.display = 'none'; v.classList.remove('active'); }
+    });
+
     if (tabName === 'marks') {
-      if (pdfView) { pdfView.style.display = 'none'; pdfView.classList.remove('active'); }
-      if (calcView) { calcView.style.display = 'none'; calcView.classList.remove('active'); }
       if (marksView) { marksView.style.display = 'block'; setTimeout(() => marksView.classList.add('active'), 10); }
       if (btnMarks) btnMarks.classList.add('active');
       if (bNavMarks) bNavMarks.classList.add('active');
       MarksHub.renderMarksHub();
     } else if (tabName === 'calc') {
-      if (pdfView) { pdfView.style.display = 'none'; pdfView.classList.remove('active'); }
-      if (marksView) { marksView.style.display = 'none'; marksView.classList.remove('active'); }
       if (calcView) { calcView.style.display = 'block'; setTimeout(() => calcView.classList.add('active'), 10); }
       if (btnCalc) btnCalc.classList.add('active');
       if (bNavCalc) bNavCalc.classList.add('active');
       if (window.GtuCalculator) GtuCalculator.init();
+    } else if (tabName === 'attend') {
+      if (attendView) { attendView.style.display = 'block'; setTimeout(() => attendView.classList.add('active'), 10); }
+      if (btnAttend) btnAttend.classList.add('active');
+      if (bNavAttend) bNavAttend.classList.add('active');
+      if (window.AcademicOS) AcademicOS.init();
     } else {
-      if (marksView) { marksView.style.display = 'none'; marksView.classList.remove('active'); }
-      if (calcView) { calcView.style.display = 'none'; calcView.classList.remove('active'); }
       if (pdfView) { pdfView.style.display = 'block'; setTimeout(() => pdfView.classList.add('active'), 10); }
       if (btnPdf) btnPdf.classList.add('active');
       if (bNavMaterials) bNavMaterials.classList.add('active');
