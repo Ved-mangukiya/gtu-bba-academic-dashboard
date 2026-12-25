@@ -217,6 +217,9 @@ const AcademicOS = (() => {
     const end = parseDateLocal(endStr);
     const today = todayStr();
     if (end > parseDateLocal(today)) end.setTime(parseDateLocal(today).getTime());
+    if (sem.endDate && end > parseDateLocal(sem.endDate)) {
+      end.setTime(parseDateLocal(sem.endDate).getTime());
+    }
 
     while (cur <= end) {
       const ds = formatDateLocal(cur);
