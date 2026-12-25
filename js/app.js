@@ -187,18 +187,7 @@ const App = (() => {
 
   function renderSemBar() {
     const bar = document.getElementById('semBar');
-    if (!bar) return;
-    const existingSems = Array.from(new Set(data.subjects.map(s => s.sem || 1))).sort((a, b) => a - b);
-    const visibleSettings = (data.settings && Array.isArray(data.settings.visibleSems) ? data.settings.visibleSems : [1]);
-    const activeSems = existingSems.filter(s => visibleSettings.includes(s));
-
-    if (activeSems.length <= 1) { bar.innerHTML = ''; bar.style.display = 'none'; return; }
-    bar.style.display = 'flex';
-    let html = `<button class="sem-tab ${semFilter === 'all' ? 'active' : ''}" onclick="App.setSemFilter('all')">All Sems</button>`;
-    activeSems.forEach(sNum => {
-      html += `<button class="sem-tab ${semFilter === sNum ? 'active' : ''}" onclick="App.setSemFilter(${sNum})">Sem ${sNum}</button>`;
-    });
-    bar.innerHTML = html;
+    if (bar) { bar.innerHTML = ''; bar.style.display = 'none'; }
   }
 
   function setSemFilter(sem) {
@@ -602,22 +591,26 @@ const App = (() => {
     const semNum = parseInt(sem) || 1;
     if (!data.settings) data.settings = {};
     data.settings.currentSem = semNum;
-    if (!Array.isArray(data.settings.visibleSems)) data.settings.visibleSems = [semNum];
-    if (!data.settings.visibleSems.includes(semNum)) {
-      data.settings.visibleSems.push(semNum);
-    }
-    
+    data.settings.visibleSems = [semNum];
+    semFilter = 'all';
+
     // If the semester has no subjects, seed official GTU BBA subjects for that semester!
     const semSubjects = (data.subjects || []).filter(s => s.sem === semNum);
     if (semSubjects.length === 0) {
       seedSubjectsForSemester(data, semNum);
     }
-    
+
+    const hdrSub = document.getElementById('headerAppSub');
+    if (hdrSub) hdrSub.textContent = `Semester ${semNum} • SSASIT (GTU 076)`;
+
     persist();
     render();
     updateSettingsModalUI();
     if (typeof MarksHub.setActiveMarksSem === 'function') {
       MarksHub.setActiveMarksSem(semNum);
+    }
+    if (window.AcademicOS && typeof AcademicOS.setSem === 'function') {
+      AcademicOS.setSem(semNum);
     }
     toast(`Active Semester set to Semester ${semNum}`);
   }
@@ -675,7 +668,13 @@ const App = (() => {
     updateStats();
     renderSemBar();
 
+    const curSem = (data.settings && data.settings.currentSem) ? data.settings.currentSem : 1;
+    const hdrSub = document.getElementById('headerAppSub');
+    if (hdrSub) hdrSub.textContent = `Semester ${curSem} • SSASIT (GTU 076)`;
+
     const activeTab = (data.settings && data.settings.activeTab) ? data.settings.activeTab : 'pdf';
+    switchTab(activeTab);
+    return;
     const pdfView = document.getElementById('pdfTrackerView');
     const marksView = document.getElementById('marksHubView');
     const calcView = document.getElementById('calculatorView');

@@ -74,7 +74,7 @@ const AcademicOS = (() => {
       minAttendancePct: 75,
       reminderTime: '11:30',
       semesters: {
-        1: {
+        sem_1: {
           label: 'Sem 1 (2026–27)',
           startDate: '2026-07-01',
           endDate: '2026-11-30',
@@ -129,11 +129,11 @@ const AcademicOS = (() => {
             { id: 'w26-fes', title: 'FES — GTU Winter 2026 Theory (50M)', date: '2027-01-07', time: '10:30 AM – 12:00 PM', done: false }
           ]
         },
-        2: { label: 'Sem 2 (2027)', startDate: '2027-01-18', endDate: '2027-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
-        3: { label: 'Sem 3 (2027–28)', startDate: '2027-07-01', endDate: '2027-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
-        4: { label: 'Sem 4 (2028)', startDate: '2028-01-15', endDate: '2028-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
-        5: { label: 'Sem 5 (2028–29)', startDate: '2028-07-01', endDate: '2028-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
-        6: { label: 'Sem 6 (2029)', startDate: '2029-01-15', endDate: '2029-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] }
+        sem_2: { label: 'Sem 2 (2027)', startDate: '2027-01-18', endDate: '2027-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
+        sem_3: { label: 'Sem 3 (2027–28)', startDate: '2027-07-01', endDate: '2027-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
+        sem_4: { label: 'Sem 4 (2028)', startDate: '2028-01-15', endDate: '2028-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
+        sem_5: { label: 'Sem 5 (2028–29)', startDate: '2028-07-01', endDate: '2028-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
+        sem_6: { label: 'Sem 6 (2029)', startDate: '2029-01-15', endDate: '2029-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] }
       }
     };
   }
@@ -150,18 +150,40 @@ const AcademicOS = (() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch (_) {}
   }
 
+  function normalizeState(raw) {
+    if (!raw || typeof raw !== 'object') return getDefaultState();
+    const out = Object.assign(getDefaultState(), raw);
+    const fixedSems = {};
+    const srcSems = raw.semesters;
+    for (let i = 1; i <= 6; i++) {
+      const k = `sem_${i}`;
+      let found = null;
+      if (Array.isArray(srcSems)) found = srcSems[i] || null;
+      else if (srcSems && typeof srcSems === 'object') found = srcSems[k] || srcSems[String(i)] || null;
+      fixedSems[k] = Object.assign({}, out.semesters[k], found || {});
+      if (!Array.isArray(fixedSems[k].subjects)) fixedSems[k].subjects = [];
+      if (!fixedSems[k].timetable || typeof fixedSems[k].timetable !== 'object') fixedSems[k].timetable = { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] };
+      if (!fixedSems[k].recordsByDate || typeof fixedSems[k].recordsByDate !== 'object') fixedSems[k].recordsByDate = {};
+      if (!Array.isArray(fixedSems[k].exams)) fixedSems[k].exams = [];
+    }
+    out.semesters = fixedSems;
+    return out;
+  }
+
   async function pullCloud() {
     try {
       const res = await fetch(RTDB_URL, { cache: 'no-store' });
       if (!res.ok) return;
       const cloud = await res.json();
-      if (cloud && cloud.semesters && cloud.semesters[1] && cloud.semesters[1].recordsByDate !== undefined) {
-        const cJson = JSON.stringify(cloud);
+      if (cloud && cloud.semesters) {
+        const normalized = normalizeState(cloud);
+        const cJson = JSON.stringify(normalized);
         if (cJson !== lastCanonical && Date.now() - lastLocalSave > 2500) {
           lastCanonical = cJson;
-          state = cloud;
+          state = normalized;
           saveLocal(state);
           render();
+          if (Array.isArray(cloud.semesters)) pushCloud();
         }
       } else {
         await pushCloud();
@@ -182,12 +204,24 @@ const AcademicOS = (() => {
     } catch (_) {}
   }
 
+  function getActiveSemNum() {
+    try {
+      const appData = window.App && typeof window.App.getData === 'function' ? window.App.getData() : null;
+      if (appData && appData.settings && appData.settings.currentSem) {
+        return parseInt(appData.settings.currentSem, 10) || 1;
+      }
+    } catch (_) {}
+    return state.activeSem || 1;
+  }
+
   function getActiveSem() {
-    const n = state.activeSem || 1;
-    if (!state.semesters[n]) {
-      state.semesters[n] = { label: `Sem ${n}`, startDate: todayStr(), endDate: todayStr(), subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] };
+    const n = getActiveSemNum();
+    state.activeSem = n;
+    const key = `sem_${n}`;
+    if (!state.semesters[key]) {
+      state.semesters[key] = { label: `Sem ${n}`, startDate: todayStr(), endDate: todayStr(), subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] };
     }
-    const sem = state.semesters[n];
+    const sem = state.semesters[key];
     if (!sem.subjects) sem.subjects = [];
     if (!sem.timetable) sem.timetable = { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] };
     if (!sem.recordsByDate) sem.recordsByDate = {};
@@ -305,7 +339,8 @@ const AcademicOS = (() => {
 
   // ── Actions ──────────────────────────────────────────────
   function init() {
-    if (!state) state = loadLocal() || getDefaultState();
+    state = normalizeState(state || loadLocal() || getDefaultState());
+    state.activeSem = getActiveSemNum();
     render();
     pullCloud();
   }
@@ -487,7 +522,7 @@ const AcademicOS = (() => {
     const root = document.getElementById('attendanceView');
     if (!root || !state) return;
 
-    const semNum = state.activeSem || 1;
+    const semNum = getActiveSemNum();
     const sem = getActiveSem();
     const subjects = sem.subjects || [];
     const [rStart, rEnd] = getRangeBounds(sem);
@@ -510,14 +545,10 @@ const AcademicOS = (() => {
         <section class="attend-card">
           <div class="attend-head-row">
             <div class="attend-title-group">
-              <span class="attend-title">3-Year BBA Academic OS</span>
-              <span class="attend-sub">${esc(sem.label)} · Default Green (Attended) · 75% HOD Range Guardian</span>
+              <span class="attend-title">Attendance & 3-Year OS</span>
+              <span class="attend-sub">Active: ${esc(sem.label)} · Default Green · 75% Guardian</span>
             </div>
-            <div class="sem-pills">
-              ${[1, 2, 3, 4, 5, 6].map(n => `
-                <button type="button" class="sem-pill ${n === semNum ? 'active' : ''}" onclick="AcademicOS.setSem(${n})">Sem ${n}</button>
-              `).join('')}
-            </div>
+            <button type="button" class="mini-btn" onclick="App.openSettingsModal()">Change Sem in Settings ⚙️</button>
           </div>
 
           <!-- HOD CUSTOM DATE-RANGE SELECTOR -->

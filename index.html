@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description"
     content="GTU BBA Academic Dashboard — Minimal, high-performance study material and marks manager for GTU BBA students." />
-  <meta name="theme-color" content="#f8f9fa" />
+  <meta name="theme-color" content="#FAF9F6" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -14,8 +14,7 @@
   <title>GTU BBA · Academic Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
-    rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Space+Grotesk:wght@600;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/pdf-tracker.css" />
   <link rel="stylesheet" href="css/attendance.css" />
@@ -832,46 +831,7 @@
     </div>
   </div>
 
-  <!-- ADD SUBJECT MODAL -->
-  <div class="overlay" id="addSubjectModal">
-    <div class="modal add-subject-modal">
-      <div class="modal-head">
-        <h3>Add Custom Subject</h3>
-        <button class="modal-close" onclick="App.closeModal('addSubjectModal')">✕</button>
-      </div>
-      <div class="modal-body" style="display: flex; flex-direction: column; gap: 12px; padding: 10px 0 18px;">
-        <div class="form-group">
-          <label class="form-label" for="newSubName">Subject Name *</label>
-          <input type="text" id="newSubName" class="form-input" placeholder="e.g. Marketing Management" />
-        </div>
-        <div class="form-grid-2">
-          <div class="form-group">
-            <label class="form-label" for="newSubCode">Subject Code</label>
-            <input type="text" id="newSubCode" class="form-input" placeholder="e.g. MM" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="newSubSem">Semester</label>
-            <select id="newSubSem" class="form-select">
-              <option value="1">Semester 1</option>
-              <option value="2">Semester 2</option>
-              <option value="3">Semester 3</option>
-              <option value="4">Semester 4</option>
-              <option value="5">Semester 5</option>
-              <option value="6">Semester 6</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="newSubUnits">Number of Units (1–20)</label>
-          <input type="number" id="newSubUnits" class="form-input" min="1" max="20" value="5" />
-        </div>
-      </div>
-      <div class="modal-btns">
-        <button class="btn btn-ghost" onclick="App.closeModal('addSubjectModal')">Cancel</button>
-        <button class="btn btn-accent" onclick="App.addSubject()">Add Subject</button>
-      </div>
-    </div>
-  </div>
+  <!-- ATTACH PDF MODAL -->
 
   <!-- CUSTOM CONFIRM MODAL -->
   <div class="overlay" id="confirmModal">

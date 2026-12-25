@@ -1,18 +1,18 @@
 /* ============================================================
-   GTU BBA Academic OS — Minimalist Attendance, Timetable & Exam UI
+   GTU BBA Academic OS — Stitch "Terracotta Ledger" Attendance UI
    ============================================================ */
 
 .attend-shell {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 24px;
+  gap: 12px;
+  padding-bottom: 88px;
 }
 
 .attend-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   padding: 16px;
   box-shadow: var(--shadow-xs);
 }
@@ -32,10 +32,11 @@
 }
 
 .attend-title {
-  font-size: 15px;
+  font-family: var(--font-display);
+  font-size: 16px;
   font-weight: 700;
   color: var(--text-dark);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .attend-sub {
@@ -53,7 +54,7 @@
 
 .sem-pill {
   border: 1px solid var(--border);
-  background: var(--bg-subtle);
+  background: var(--bg-card);
   color: var(--text-mid);
   font-size: 12px;
   font-weight: 600;
@@ -68,6 +69,10 @@
   background: var(--primary);
   color: #ffffff;
   border-color: var(--primary);
+}
+
+body.dark-mode .sem-pill.active {
+  color: #532200;
 }
 
 .attend-hero-grid {
@@ -102,10 +107,12 @@
 }
 
 .attend-kpi-val {
-  font-size: 22px;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-dark);
+  line-height: 1.15;
 }
 
 .attend-kpi-hint {
@@ -121,6 +128,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   padding: 3px 9px;
@@ -162,7 +170,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--bg-unit);
+  background: var(--bg-subtle);
 }
 
 .today-left {
@@ -173,8 +181,9 @@
 }
 
 .today-time {
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-light);
   font-variant-numeric: tabular-nums;
 }
@@ -188,6 +197,7 @@
 .today-actions {
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
   flex-shrink: 0;
 }
 
@@ -197,7 +207,7 @@
   color: var(--text-base);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 10px;
+  padding: 7px 11px;
   border-radius: var(--r-sm);
   cursor: pointer;
   transition: all var(--t-fast);
@@ -207,19 +217,37 @@
   background: var(--bg-hover);
 }
 
+.mini-btn.primary {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+body.dark-mode .mini-btn.primary {
+  color: #532200;
+}
+
 .mini-btn.present {
-  background: var(--color-success-bg);
-  color: var(--color-success);
-  border-color: var(--color-success-border);
+  background: var(--color-success);
+  color: #ffffff;
+  border-color: var(--color-success);
+}
+
+body.dark-mode .mini-btn.present {
+  color: #003733;
 }
 
 .mini-btn.absent {
-  background: var(--color-danger-bg);
-  color: var(--color-danger);
-  border-color: var(--color-danger-border);
+  background: var(--color-danger);
+  color: #ffffff;
+  border-color: var(--color-danger);
 }
 
-/* Subject Attendance Rows */
+body.dark-mode .mini-btn.absent {
+  color: #690005;
+}
+
+/* Subject Attendance Grid */
 .subj-attend-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
@@ -231,7 +259,7 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   padding: 12px;
-  background: var(--bg-unit);
+  background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -245,7 +273,8 @@
 }
 
 .subj-attend-name {
-  font-size: 13.5px;
+  font-family: var(--font-display);
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-dark);
 }
@@ -271,7 +300,7 @@
   width: 2px;
   height: 11px;
   background: var(--text-dark);
-  opacity: 0.45;
+  opacity: 0.55;
   border-radius: 1px;
 }
 
@@ -282,11 +311,6 @@
   gap: 8px;
   font-size: 12px;
   color: var(--text-mid);
-}
-
-.subj-attend-btns {
-  display: flex;
-  gap: 5px;
 }
 
 /* Exams & Timetable */
@@ -305,7 +329,7 @@
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  background: var(--bg-unit);
+  background: var(--bg-subtle);
 }
 
 .exam-row.done {
@@ -323,10 +347,11 @@
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   padding: 10px 12px;
-  background: var(--bg-unit);
+  background: var(--bg-subtle);
 }
 
 .tt-day-title {
+  font-family: var(--font-display);
   font-size: 12px;
   font-weight: 700;
   color: var(--primary);
@@ -338,7 +363,7 @@
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  padding: 3px 0;
+  padding: 4px 0;
   color: var(--text-base);
   border-bottom: 1px dashed var(--border-subtle);
 }
@@ -358,7 +383,7 @@
 
 .inline-input {
   border: 1px solid var(--border);
-  background: var(--bg-input);
+  background: var(--bg-card);
   color: var(--text-dark);
   border-radius: var(--r-sm);
   padding: 7px 10px;

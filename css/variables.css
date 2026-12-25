@@ -1,6 +1,6 @@
 /* ============================================================
-   GTU BBA Academic Dashboard — Design Tokens & CSS Variables
-   Minimal Academic Productivity SaaS Aesthetic
+   GTU BBA Academic Dashboard — "Terracotta Ledger" Design Tokens
+   Stitch Design System: Warm Stone, Burnt Terracotta & Deep Teal
    ============================================================ */
 
 *,
@@ -12,131 +12,137 @@
 }
 
 :root {
-  /* ---- Canvas & Backgrounds (Warm Minimal Light) ---- */
-  --bg: #f8f9fa;
-  --bg-card: #ffffff;
-  --bg-surface: #ffffff;
-  --bg-subtle: #f1f3f5;
-  --bg-hover: #e9ecef;
-  --bg-input: #f8f9fa;
-  --bg-unit: #fafbfc;
-  --bg-part: #ffffff;
-  --bg-part-done: #f0fdf4;
-  --bg-part-printed: #faf5ff;
+  /* ---- Canvas & Surfaces (Warm Editorial Stone) ---- */
+  --bg: #FAF9F6;
+  --bg-card: #FFFFFF;
+  --bg-surface: #FAF9F6;
+  --bg-subtle: #F4F3F0;
+  --bg-hover: #E9E8E5;
+  --bg-input: #F4F3F0;
+  --bg-unit: #FFFFFF;
+  --bg-part: #FFFFFF;
+  --bg-part-done: #EDF7F5;
+  --bg-part-printed: #FFF5EF;
 
-  /* ---- Typography Colors (Crisp, High-Contrast Hierarchy) ---- */
-  --text-dark: #0f172a;      /* Slate 900: Crisp headers & critical metrics */
-  --text-base: #1e293b;      /* Slate 800: Sharp text readability */
-  --text-mid: #475569;       /* Slate 600: Crisp secondary labels */
-  --text-light: #64748b;     /* Slate 500: Clear supporting copy */
-  --text-faint: #94a3b8;     /* Slate 400: Placeholders & borders */
+  /* ---- Typography Colors ---- */
+  --text-dark: #1B1C1A;
+  --text-base: #1B1C1A;
+  --text-mid: #564338;
+  --text-light: #6F5B50;
+  --text-faint: #897267;
 
-  /* ---- Unified Primary & Semantic Colors ---- */
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-light: #eef2ff;
-  --primary-border: #c7d2fe;
+  /* ---- Primary (Burnt Terracotta) & Secondary (Deep Teal) ---- */
+  --primary: #903F00;
+  --primary-hover: #B45309;
+  --primary-light: #FFF1EB;
+  --primary-border: #FADDCE;
 
-  --accent-blue: #2563eb;
-  --accent-purple: #7c3aed;
+  --accent-blue: #005998;
+  --accent-purple: #903F00;
 
   /* Semantic Status Colors */
-  --color-success: #059669;
-  --color-success-bg: #ecfdf5;
-  --color-success-border: #a7f3d0;
+  --color-success: #006A63;
+  --color-success-bg: #E6F6F4;
+  --color-success-border: #99EFE5;
 
-  --color-warning: #d97706;
-  --color-warning-bg: #fffbeb;
-  --color-warning-border: #fde68a;
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-border: #FDE68A;
 
-  --color-danger: #dc2626;
-  --color-danger-bg: #fef2f2;
-  --color-danger-border: #fecaca;
+  --color-danger: #BA1A1A;
+  --color-danger-bg: #FFDAD6;
+  --color-danger-border: #F5B8B2;
 
-  --color-info: #0284c7;
-  --color-info-bg: #f0f9ff;
-  --color-info-border: #bae6fd;
+  --color-info: #005998;
+  --color-info-bg: #EEF3FF;
+  --color-info-border: #BAE6FD;
 
   /* ---- Grade Colors ---- */
-  --grade-aa: #059669;
-  --grade-ab: #2563eb;
-  --grade-bb: #7c3aed;
-  --grade-bc: #0d9488;
-  --grade-cc: #d97706;
-  --grade-cd: #ea580c;
-  --grade-dd: #ca8a04;
-  --grade-ff: #dc2626;
+  --grade-aa: #006A63;
+  --grade-ab: #005998;
+  --grade-bb: #903F00;
+  --grade-bc: #0F766E;
+  --grade-cc: #B45309;
+  --grade-cd: #C2410C;
+  --grade-dd: #A16207;
+  --grade-ff: #BA1A1A;
 
   /* ---- Borders & Elevation ---- */
-  --border: #e5e7eb;
-  --border-subtle: #f3f4f6;
-  --border-focus: #6366f1;
-  --border-accent: #d1d5db;
+  --border: #DDC1B3;
+  --border-subtle: #EFEEEB;
+  --border-focus: #903F00;
+  --border-accent: #C9B2A4;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+  --shadow-xs: 0 1px 2px rgba(27, 28, 26, 0.04);
+  --shadow-sm: 0 1px 3px rgba(27, 28, 26, 0.06);
+  --shadow-md: 0 4px 10px -2px rgba(27, 28, 26, 0.07);
+  --shadow-lg: 0 10px 20px -4px rgba(27, 28, 26, 0.09);
 
   /* ---- Radii ---- */
   --r-xs: 6px;
   --r-sm: 8px;
   --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 20px;
+  --r-lg: 14px;
+  --r-xl: 18px;
   --r-full: 9999px;
 
   /* ---- Transitions ---- */
-  --t-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --t-base: 220ms cubic-bezier(0.4, 0, 0.2, 1);
-  --t-slow: 350ms cubic-bezier(0.4, 0, 0.2, 1);
+  --t-fast: 120ms ease-out;
+  --t-base: 220ms cubic-bezier(0.2, 0, 0, 1);
+  --t-slow: 320ms cubic-bezier(0.2, 0, 0, 1);
 
-  /* ---- Font ---- */
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* ---- Fonts ---- */
+  --font: 'Work Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Work Sans', sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, SFMono-Regular, monospace;
 }
 
-/* OLED / Dark Mode Theme Variables */
+/* OLED / Neutral Charcoal Dark Mode */
 body.dark-mode {
-  --bg: #09090b;
-  --bg-card: #18181b;
-  --bg-surface: #18181b;
-  --bg-subtle: #27272a;
-  --bg-hover: #27272a;
-  --bg-input: #121215;
-  --bg-unit: #141417;
-  --bg-part: #18181b;
-  --bg-part-done: #064e3b22;
-  --bg-part-printed: #581c8722;
+  --bg: #121412;
+  --bg-card: #1B1C1A;
+  --bg-surface: #121412;
+  --bg-subtle: #1F201E;
+  --bg-hover: #292A29;
+  --bg-input: #1F201E;
+  --bg-unit: #1B1C1A;
+  --bg-part: #1F201E;
+  --bg-part-done: #00373344;
+  --bg-part-printed: #53220033;
 
-  --text-dark: #ffffff;
-  --text-base: #f8fafc;
-  --text-mid: #cbd5e1;
-  --text-light: #94a3b8;
-  --text-faint: #64748b;
+  --text-dark: #E3E2DF;
+  --text-base: #E3E2DF;
+  --text-mid: #DDC1B3;
+  --text-light: #A48C7F;
+  --text-faint: #7A685E;
 
-  --primary: #6366f1;
-  --primary-hover: #818cf8;
-  --primary-light: #312e8133;
-  --primary-border: #4338ca;
+  --primary: #FFB68E;
+  --primary-hover: #FFC8AA;
+  --primary-light: #53220055;
+  --primary-border: #894D2B;
 
-  --border: #27272a;
-  --border-subtle: #1f1f23;
-  --border-focus: #818cf8;
-  --border-accent: #3f3f46;
+  --border: #343533;
+  --border-subtle: #292A29;
+  --border-focus: #FFB68E;
+  --border-accent: #564338;
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.6);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.7);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 10px -2px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 10px 20px -4px rgba(0, 0, 0, 0.65);
 
-  --color-success-bg: #064e3b33;
-  --color-success-border: #065f46;
-  --color-warning-bg: #78350f33;
-  --color-warning-border: #92400e;
-  --color-danger-bg: #7f1d1d33;
-  --color-danger-border: #991b1b;
-  --color-info-bg: #0c4a6e33;
-  --color-info-border: #075985;
+  --color-success: #80D5CB;
+  --color-success-bg: #00373388;
+  --color-success-border: #007068;
+  --color-warning: #FBBF24;
+  --color-warning-bg: #78350F44;
+  --color-warning-border: #92400E;
+  --color-danger: #FFB4AB;
+  --color-danger-bg: #69000566;
+  --color-danger-border: #93000A;
+  --color-info: #9FCAFF;
+  --color-info-bg: #00325966;
+  --color-info-border: #005998;
 }
 
 html {
@@ -158,8 +164,11 @@ body {
   overflow-x: hidden;
   position: relative;
   text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: subpixel-antialiased;
-  -moz-osx-font-smoothing: auto;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--t-base), color var(--t-base);
+}
+
+h1, h2, h3, .header-title, .brand-title, .attend-title {
+  font-family: var(--font-display);
 }
