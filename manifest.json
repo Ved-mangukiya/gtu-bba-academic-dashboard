@@ -4,8 +4,8 @@
   "description": "3-Year GTU BBA Study Materials, 75% Attendance Guardian, Timetable & Marks Hub",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f8f9fa",
-  "theme_color": "#4f46e5",
+  "background_color": "#F7F5F2",
+  "theme_color": "#8C4A1C",
   "icons": [
     {
       "src": "faviconBBA_PDF.png",

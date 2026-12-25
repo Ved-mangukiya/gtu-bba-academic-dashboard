@@ -123,12 +123,16 @@ const NativeBridge = (() => {
       createdAt: new Date().toISOString(),
       source: 'academic-os-app'
     };
-    const res = await fetch(`${WA_QUEUE_URL}/${jobId}.json`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    });
-    return res.ok;
+    try {
+      const res = await fetch(`${WA_QUEUE_URL}/${jobId}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      return res.ok;
+    } catch (_) {
+      return false;
+    }
   }
 
   if (window.matchMedia) {

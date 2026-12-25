@@ -73,7 +73,7 @@ const AcademicOS = (() => {
     if (dateStr > today) return false;
     // Parse end time like "07:00-08:00" or "07:00–08:00"
     const m = String(timeRange || '').match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
-    if (!m) return true;
+    if (!m) return false;
     const endH = parseInt(m[3], 10);
     const endM = parseInt(m[4], 10);
     const now = new Date();
@@ -447,8 +447,8 @@ const AcademicOS = (() => {
         if (!subjStats[subjKey]) {
           subjStats[subjKey] = { attended: 0, bunked: 0, cancelled: 0, duty: 0, total: 0 };
         }
-        if (status === 'cancelled') {
-          subjStats[subjKey].cancelled++;
+        if (status === 'cancelled' || status === 'upcoming') {
+          if (status === 'cancelled') subjStats[subjKey].cancelled++;
           return;
         }
         subjStats[subjKey].total++;
@@ -476,20 +476,21 @@ const AcademicOS = (() => {
   }
 
   function calc75Advice(attended, total) {
+    const reqPct = (state && typeof state.minAttendancePct === 'number') ? state.minAttendancePct : MIN_PCT;
     const pct = total > 0 ? (attended / total) * 100 : 100;
-    const minFrac = MIN_PCT / 100;
+    const minFrac = reqPct / 100;
     let status = 'ok';
-    let advice = 'On track (≥75%)';
+    let advice = `On track (≥${reqPct}%)`;
     if (total === 0) {
       advice = 'No lectures in range';
-    } else if (pct >= MIN_PCT) {
+    } else if (pct >= reqPct) {
       const safeBunk = Math.floor((attended - minFrac * total) / minFrac);
-      status = pct < 78 ? 'warn' : 'ok';
-      advice = safeBunk > 0 ? `Safe to bunk ${safeBunk} lec${safeBunk > 1 ? 's' : ''}` : 'At 75% edge — attend next';
+      status = pct < (reqPct + 3) ? 'warn' : 'ok';
+      advice = safeBunk > 0 ? `Safe to bunk ${safeBunk} lec${safeBunk > 1 ? 's' : ''}` : `At ${reqPct}% edge — attend next`;
     } else {
       const need = Math.ceil((minFrac * total - attended) / (1 - minFrac));
       status = 'danger';
-      advice = `Attend next ${need} lec${need > 1 ? 's' : ''} for 75%`;
+      advice = `Attend next ${need} lec${need > 1 ? 's' : ''} for ${reqPct}%`;
     }
     return { pct, status, advice };
   }

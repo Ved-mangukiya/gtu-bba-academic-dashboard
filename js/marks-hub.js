@@ -263,6 +263,7 @@ const MarksHub = (() => {
     const actualPractical = res.hasPracticalEntered ? res.practical : basePractical;
 
     const remainingForEse = targetTotalMarks - (actualInternal + actualPractical);
+    const isUnreachable = remainingForEse > maxEse;
     const dynEse = Math.min(Math.max(remainingForEse, eseMinPassing), maxEse);
 
     const intDiff = res.hasInternalEntered ? res.internalTotal - baseInternal : 0;
@@ -274,15 +275,19 @@ const MarksHub = (() => {
 
     if (res.hasAnyFailed) {
       adviceType = 'shortfall';
-      adviceHtml = `⚠️ <strong>Strict Component Backlog:</strong> Below passing mark in ${res.failedComponents.join(' · ')}. In GTU, failing any component results in FF grade regardless of total!`;
+      adviceHtml = `<strong>Strict Component Backlog:</strong> Below passing mark in ${res.failedComponents.join(' · ')}. In GTU, failing any component results in FF grade regardless of total.`;
+    } else if (isUnreachable) {
+      adviceType = 'shortfall';
+      const maxPossiblePct = ((actualInternal + actualPractical + maxEse) / s.maxMarks * 100).toFixed(1);
+      adviceHtml = `<strong>Target Unreachable for ${targetDetails.grade}:</strong> Need ${remainingForEse}/${maxEse} ESE, which exceeds ${maxEse}. Maximum achievable with ${maxEse}/${maxEse} ESE is <strong>${maxPossiblePct}%</strong>.`;
     } else if (totalDiff > 0) {
       adviceType = 'ahead';
-      adviceHtml = `🟢 <strong>Target Balanced:</strong> Strong internal/practical (+${totalDiff} pts) lowers ESE target to <strong>${dynEse}/${maxEse}</strong> for ${targetDetails.grade} grade.`;
+      adviceHtml = `<strong>Target Balanced:</strong> Strong internal/practical (+${totalDiff} pts) lowers ESE target to <strong>${dynEse}/${maxEse}</strong> for ${targetDetails.grade} grade.`;
     } else if (totalDiff < 0) {
       adviceType = 'tight';
-      adviceHtml = `⚡ <strong>Target Rebalanced:</strong> Internal shortfall (${totalDiff} pts) raised required ESE target to <strong>${dynEse}/${maxEse}</strong> for ${targetDetails.grade} grade.`;
+      adviceHtml = `<strong>Target Rebalanced:</strong> Internal shortfall (${totalDiff} pts) raised required ESE target to <strong>${dynEse}/${maxEse}</strong> for ${targetDetails.grade} grade.`;
     } else {
-      adviceHtml = `🎯 <strong>Baseline Target:</strong> Aim for Internal ${baseInternal}/${maxInternal} (Min 11), Practical ${basePractical}/${maxPractical} (Min ${res.minPractical}), and ESE ${dynEse}/${maxEse} (Min ${res.minEse}) for ${targetDetails.grade} grade.`;
+      adviceHtml = `<strong>Baseline Target:</strong> Aim for Internal ${baseInternal}/${maxInternal} (Min 11), Practical ${basePractical}/${maxPractical} (Min ${res.minPractical}), and ESE ${dynEse}/${maxEse} (Min ${res.minEse}) for ${targetDetails.grade} grade.`;
     }
 
     // College Internal Exam: 40 marks converted to 30 marks GTU Internal (Exam = GTU / 0.75)
@@ -831,7 +836,7 @@ const MarksHub = (() => {
                         const rawMidVal = (m.internalMidRaw !== null && m.internalMidRaw !== undefined)
                           ? m.internalMidRaw
                           : ((m.internalMid !== null && m.internalMid !== undefined) ? Math.round((m.internalMid / 0.75) * 10) / 10 : null);
-                        const hasMidVal = rawMidVal !== null && rawMidVal !== undefined && !isNaN(rawMidVal) && rawMidVal > 0;
+                        const hasMidVal = rawMidVal !== null && rawMidVal !== undefined && !isNaN(rawMidVal);
                         const gtuMidVal = hasMidVal ? Math.min(30, Math.round((rawMidVal * 0.75) * 10) / 10) : 0;
                         return `
                         <div class="marks-input-row">
@@ -840,7 +845,7 @@ const MarksHub = (() => {
                               <label class="field-label">Internal Exam (College) <span class="mid-college-tag">/ 40</span></label>
                               <span class="field-benchmark-badge" data-benchmark-for="internalMid">Target: ${dynTarget.dynMidCollege}/40 (${dynTarget.dynMid}/30 GTU)</span>
                             </div>
-                            <div class="stepper-input-wrap ${res.hasInternalDeclared && res.isInternalFailed ? 'internal-failed-wrap' : (res.hasInternalDeclared ? 'internal-passed-wrap' : '')}">
+                            <div class="stepper-input-wrap ${res.hasInternalDeclared && res.isInternalFailed ? 'internal-failed-wrap' : (res.hasInternalDeclared ? 'internal-passed-wrap' : '')}" data-wrap-for="internal">
                               <button type="button" class="stepper-btn stepper-minus" onclick="App.stepMarksInput('${s.id}', 'internalMid', -1)" title="Decrease Internal Exam" aria-label="Decrease Internal Exam">−</button>
                               <input type="number" inputmode="decimal" class="marks-num-input" data-field="internalMid" min="0" max="40" step="0.5" placeholder="0–40"
                                      value="${rawMidVal !== null && rawMidVal !== undefined ? rawMidVal : ''}"

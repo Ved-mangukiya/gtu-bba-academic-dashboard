@@ -258,7 +258,7 @@ const GtuCalculator = (() => {
       resultClass = 'Pass Class';
     }
 
-    const displaySpi = (allDeclaredCount === 0 && declaredSubs > 0) ? pacingSpi : spi;
+    const displaySpi = (allDeclaredCount < SEM1_SUBJECT_TEMPLATES.length && declaredSubs > 0) ? pacingSpi : spi;
     const displayGtuPct = displaySpi >= 5.0 ? Math.round((displaySpi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
 
     return {
@@ -405,8 +405,8 @@ const GtuCalculator = (() => {
         <div class="calc-presets-bar">
           <span class="calc-preset-lbl">Presets:</span>
           <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('aa')">10.0 SPI (AA)</button>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('ab')">8.5 SPI (AB)</button>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('bb')">7.5 SPI (BB)</button>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('ab')">9.0 SPI (AB)</button>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('bb')">8.0 SPI (BB)</button>
           <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('min_pass')">4.0 Min Pass</button>
         </div>
       </section>
@@ -555,8 +555,8 @@ const GtuCalculator = (() => {
     const text = 
 `🎓 *GTU BBA SEMESTER 1 RESULT REPORT*
 ━━━━━━━━━━━━━━━━━━━━━━━━
-📊 *Calculated SPI / SGPA:* *${stats.spi.toFixed(2)}*
-🎯 *GTU Equivalent %:* *${stats.gtuEquivPct.toFixed(1)}%*
+📊 *Calculated SPI / SGPA:* *${stats.displaySpi.toFixed(2)}*
+🎯 *GTU Equivalent %:* *${stats.displayGtuPct.toFixed(1)}%*
 📝 *Total Marks:* *${stats.totalScore} / ${stats.totalMax}* (${stats.overallPct.toFixed(1)}%)
 🏆 *Result Status:* *${stats.resultClass}*
 ━━━━━━━━━━━━━━━━━━━━━━━━

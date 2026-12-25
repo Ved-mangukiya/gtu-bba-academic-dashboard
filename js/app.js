@@ -322,6 +322,20 @@ const App = (() => {
     }
     updateStats();
     updateSubjectCardMiniProgress(subId);
+    updateUnitBadgeLive(subId, unitId);
+  }
+
+  function updateUnitBadgeLive(subId, unitId) {
+    const { s, u } = find(subId, unitId);
+    if (!u) return;
+    const unitCard = document.querySelector(`.unit-card[data-unit-id="${unitId}"]`);
+    const badge = unitCard ? unitCard.querySelector('.unit-badge') : null;
+    if (!badge) return;
+    const parts = Array.isArray(u.parts) ? u.parts : [];
+    const total = parts.length;
+    const dl = parts.filter(p => p.downloaded).length;
+    const isPractical = (s && ((s.credits === 4 && u.number === 5) || (s.credits === 2 && u.number === 3)));
+    badge.textContent = isPractical ? (total === 0 ? 'Practical' : `Practical · ${dl}/${total}`) : (total === 0 ? '0 parts' : `${dl}/${total} DL`);
   }
 
   function togglePr(subId, unitId, partId) {
@@ -341,20 +355,33 @@ const App = (() => {
     }
     updateStats();
     updateSubjectCardMiniProgress(subId);
+    updateUnitBadgeLive(subId, unitId);
   }
 
   function toggleSubject(subId) {
     const s = data.subjects.find(x => x.id === subId);
     if (!s) return;
     s.expanded = !s.expanded;
-    persist(); render();
+    saveData(data);
+    const card = document.querySelector(`.subject-card[data-id="${subId}"]`);
+    if (card) {
+      card.classList.toggle('open', s.expanded);
+    } else {
+      renderSubjectList();
+    }
   }
 
   function toggleUnit(subId, unitId) {
     const { u } = find(subId, unitId);
     if (!u) return;
     u.expanded = !u.expanded;
-    persist(); render();
+    saveData(data);
+    const unitCard = document.querySelector(`.unit-card[data-unit-id="${unitId}"]`);
+    if (unitCard) {
+      unitCard.classList.toggle('open', u.expanded);
+    } else {
+      renderSubjectList();
+    }
   }
 
   function addPart(subId, unitId) {
@@ -387,20 +414,23 @@ const App = (() => {
   }
 
   function resetAllPartsToZero() {
-    if (!confirm('Reset all units across all subjects to 0 parts? This lets you start completely fresh and build parts as needed.')) return;
-    try { localStorage.setItem('gtu_bba_pre_reset_backup', JSON.stringify(data)); } catch (_) {}
-    if (Array.isArray(data.subjects)) {
-      data.subjects.forEach(s => {
-        if (Array.isArray(s.units)) {
-          s.units.forEach(u => {
-            u.parts = [];
+    openConfirm(
+      'Reset All Units to 0 Parts?',
+      'This clears all PDF parts across all subjects so you can rebuild on demand. A recovery snapshot will be saved locally.',
+      () => {
+        try { localStorage.setItem('gtu_bba_pre_reset_backup', JSON.stringify(data)); } catch (_) {}
+        if (Array.isArray(data.subjects)) {
+          data.subjects.forEach(s => {
+            if (Array.isArray(s.units)) {
+              s.units.forEach(u => { u.parts = []; });
+            }
           });
         }
-      });
-    }
-    persist();
-    render();
-    toast('All units reset to 0 parts');
+        persist();
+        render();
+        toast('All units reset to 0 parts');
+      }
+    );
   }
 
   function stepMarksInput(subId, fieldKey, delta) {
@@ -1172,7 +1202,6 @@ const App = (() => {
   }
 
   function confirmResetSemester() {
-    closeModal('settingsModal');
     openConfirm(
       'Reset Semester 1 Data?',
       'This will reset your Semester 1 subjects, units, and marks to the default GTU syllabus. This action cannot be undone.',
@@ -1262,20 +1291,7 @@ const App = (() => {
               number: unitNum,
               name: unitName,
               expanded: false,
-              parts: [
-                {
-                  id: uid(),
-                  number: 1,
-                  name: `${seed.code}-U${unitNum}-P1`,
-                  downloaded: false,
-                  printed: false,
-                  priority: 'none',
-                  note: '',
-                  pdfFileName: '',
-                  pdfPageCount: null,
-                  showPdfMeta: false
-                }
-              ]
+              parts: []
             };
             userSub.units.push(newUnit);
             recoveredCount++;
@@ -1284,22 +1300,8 @@ const App = (() => {
             if (!userUnit.name || userUnit.name.startsWith('Unit ')) {
               userUnit.name = unitName;
             }
-            if (!Array.isArray(userUnit.parts) || userUnit.parts.length === 0) {
-              userUnit.parts = [
-                {
-                  id: uid(),
-                  number: 1,
-                  name: `${seed.code}-U${unitNum}-P1`,
-                  downloaded: false,
-                  printed: false,
-                  priority: 'none',
-                  note: '',
-                  pdfFileName: '',
-                  pdfPageCount: null,
-                  showPdfMeta: false
-                }
-              ];
-              recoveredCount++;
+            if (!Array.isArray(userUnit.parts)) {
+              userUnit.parts = [];
             }
           }
         });
@@ -1457,4 +1459,17 @@ if (typeof window !== 'undefined') {
 }
 document.addEventListener('DOMContentLoaded', () => {
   App.init();
+});
+
+// Close overflow dropdowns on outside tap and close modals/dropdowns on Escape
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.overflow-menu-wrap')) {
+    document.querySelectorAll('.overflow-dropdown.open').forEach(d => d.classList.remove('open'));
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.overflow-dropdown.open').forEach(d => d.classList.remove('open'));
+    document.querySelectorAll('.overlay.show').forEach(m => m.classList.remove('show'));
+  }
 });
