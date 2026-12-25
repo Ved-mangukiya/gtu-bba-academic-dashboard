@@ -8,7 +8,8 @@ const AcademicOS = (() => {
   const RTDB_URL = 'https://bba-pdf-tracker-default-rtdb.firebaseio.com/academic_os.json';
   const MIN_PCT = 75;
   const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
-  const QUICK_CHIPS = ['Locho / Food', 'Friends Outing', 'Medical', 'Committee Work', 'Overslept'];
+  const BUNK_CHIPS = ['Locho / Food', 'Friends Outing', 'Medical', 'Overslept'];
+  const DUTY_CHIPS = ['CR Official Work', 'HOD / Faculty Duty', 'Committee Work', 'Event Coordination'];
 
   let state = null;
   let lastCanonical = '';
@@ -23,6 +24,8 @@ const AcademicOS = (() => {
   })();
   let ttEditMode = false;
   let showAddSubjDrawer = false;
+  let showAddDayLecDrawer = false;
+  let editingSlotIdx = null;
   let rangePreset = 'month'; // 'week' | 'month' | 'sem' | 'custom'
   let customStart = monthStartStr();
   let customEnd = todayStr();
@@ -136,7 +139,7 @@ const AcademicOS = (() => {
             { id: 'w26-fes', title: 'FES — GTU Winter 2026 Theory (50M)', date: '2027-01-07', time: '10:30 AM – 12:00 PM', done: false }
           ]
         },
-        sem_2: { label: 'Sem 2 (2027)', startDate: '2027-01-18', endDate: '2027-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
+        sem_2: { label: 'Sem 2 (Jan–May 2027)', startDate: '2027-01-08', endDate: '2027-05-31', trackingMode: 'manual', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [], vacations: [] },
         sem_3: { label: 'Sem 3 (2027–28)', startDate: '2027-07-01', endDate: '2027-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
         sem_4: { label: 'Sem 4 (2028)', startDate: '2028-01-15', endDate: '2028-05-31', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
         sem_5: { label: 'Sem 5 (2028–29)', startDate: '2028-07-01', endDate: '2028-11-30', subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] },
@@ -172,6 +175,14 @@ const AcademicOS = (() => {
       if (!fixedSems[k].timetable || typeof fixedSems[k].timetable !== 'object') fixedSems[k].timetable = { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] };
       if (!fixedSems[k].recordsByDate || typeof fixedSems[k].recordsByDate !== 'object') fixedSems[k].recordsByDate = {};
       if (!Array.isArray(fixedSems[k].exams)) fixedSems[k].exams = [];
+      if (!Array.isArray(fixedSems[k].vacations)) fixedSems[k].vacations = [];
+      if (!fixedSems[k].trackingMode) {
+        const hasAnyTt = DAYS.some(dy => Array.isArray(fixedSems[k].timetable[dy]) && fixedSems[k].timetable[dy].length > 0);
+        fixedSems[k].trackingMode = hasAnyTt ? 'auto' : 'manual';
+      }
+      if (k === 'sem_2' && fixedSems[k].startDate === '2027-01-18') {
+        fixedSems[k].startDate = '2027-01-08';
+      }
     }
     out.semesters = fixedSems;
     return out;
@@ -241,18 +252,55 @@ const AcademicOS = (() => {
     const semStart = sem.startDate || '2026-07-01';
     const semEnd = sem.endDate && sem.endDate < today ? sem.endDate : today;
     if (rangePreset === 'week') return [weekStartStr(), today];
-    if (rangePreset === 'month') return [monthStartStr() < semStart ? semStart : monthStartStr(), today];
-    if (rangePreset === 'sem') return [semStart, semEnd];
-    return [customStart || semStart, customEnd || today];
+    if (rangePreset === 'month') {
+      const mStart = monthStartStr();
+      const boundedStart = (semStart <= today && mStart < semStart) ? semStart : mStart;
+      return [boundedStart <= today ? boundedStart : today, today];
+    }
+    if (rangePreset === 'sem') {
+      const recDates = Object.keys(sem.recordsByDate || {}).sort();
+      const firstRec = recDates.length ? recDates[0] : null;
+      let effStart = semStart <= today ? semStart : (firstRec && firstRec <= today ? firstRec : today);
+      if (effStart > semEnd) effStart = semEnd;
+      return [effStart, semEnd];
+    }
+    const cStart = customStart || semStart;
+    const cEnd = customEnd || today;
+    return cStart <= cEnd ? [cStart, cEnd] : [cEnd, cStart];
+  }
+
+  // Resolve effective lecture list for any date (custom per-day slots override weekly timetable cleanly)
+  function getVacationForDate(sem, ds) {
+    return (sem.vacations || []).find(v => v && v.startDate && v.endDate && ds >= v.startDate && ds <= v.endDate) || null;
+  }
+
+  function hasAnyWeeklyTimetable(sem) {
+    return DAYS.some(dy => sem.timetable && Array.isArray(sem.timetable[dy]) && sem.timetable[dy].length > 0);
+  }
+
+  function getSlotsForDate(sem, ds) {
+    const dayRec = (sem.recordsByDate && sem.recordsByDate[ds]) ? sem.recordsByDate[ds] : null;
+    if (dayRec && Array.isArray(dayRec.customSlots)) {
+      return dayRec.customSlots;
+    }
+    if (sem.trackingMode === 'manual') {
+      return [];
+    }
+    if (getVacationForDate(sem, ds)) {
+      return [];
+    }
+    const dc = dayCodeOf(ds);
+    return (sem.timetable && Array.isArray(sem.timetable[dc])) ? sem.timetable[dc] : [];
   }
 
   // Compute date-range attendance across any startDate..endDate
   function computeRangeStats(sem, startStr, endStr) {
     const subjStats = {};
-    (sem.subjects || []).forEach(s => { subjStats[s.id] = { attended: 0, bunked: 0, cancelled: 0, total: 0 }; });
+    (sem.subjects || []).forEach(s => { subjStats[s.id] = { attended: 0, bunked: 0, cancelled: 0, duty: 0, total: 0 }; });
 
-    let totalAtt = 0, totalBunk = 0, totalCon = 0;
+    let totalAtt = 0, totalBunk = 0, totalDuty = 0, totalCon = 0;
     const bunkLog = [];
+    const dutyLog = [];
 
     const cur = parseDateLocal(startStr);
     const end = parseDateLocal(endStr);
@@ -264,20 +312,20 @@ const AcademicOS = (() => {
 
     while (cur <= end) {
       const ds = formatDateLocal(cur);
-      const dc = dayCodeOf(ds);
-      const slots = (sem.timetable && sem.timetable[dc]) ? sem.timetable[dc] : [];
       const dayRec = (sem.recordsByDate && sem.recordsByDate[ds]) ? sem.recordsByDate[ds] : null;
+      const slots = getSlotsForDate(sem, ds);
+      const vac = getVacationForDate(sem, ds);
 
-      if (dayRec && dayRec.wholeDay === 'holiday') {
+      if ((dayRec && dayRec.wholeDay === 'holiday') || (vac && !(dayRec && Array.isArray(dayRec.customSlots)))) {
         cur.setDate(cur.getDate() + 1);
         continue;
       }
 
       slots.forEach((slot, idx) => {
-        if (!slotHasEnded(ds, slot.time) && !(dayRec && dayRec.slots && dayRec.slots[idx]) && !(dayRec && dayRec.wholeDay === 'bunk')) {
+        const ov = (dayRec && dayRec.slots && dayRec.slots[idx]) ? dayRec.slots[idx] : null;
+        if (!slotHasEnded(ds, slot.time) && !ov && !(dayRec && dayRec.wholeDay === 'bunk')) {
           return; // future/ongoing slot today not marked yet
         }
-        const ov = (dayRec && dayRec.slots && dayRec.slots[idx]) ? dayRec.slots[idx] : null;
         let status = 'present';
         let note = '';
         if (dayRec && dayRec.wholeDay === 'bunk') {
@@ -288,29 +336,37 @@ const AcademicOS = (() => {
           status = ov.status || 'present';
           note = ov.note || note;
         }
-        if (!subjStats[slot.subjectId]) {
-          subjStats[slot.subjectId] = { attended: 0, bunked: 0, cancelled: 0, total: 0 };
+        const subjKey = (ov && ov.subjectOverride ? ov.subjectOverride : slot.subjectId) || 'General';
+        const timeVal = (ov && ov.timeOverride ? ov.timeOverride : slot.time) || 'TBA';
+        if (!subjStats[subjKey]) {
+          subjStats[subjKey] = { attended: 0, bunked: 0, cancelled: 0, duty: 0, total: 0 };
         }
         if (status === 'cancelled') {
-          subjStats[slot.subjectId].cancelled++;
+          subjStats[subjKey].cancelled++;
           return;
         }
-        subjStats[slot.subjectId].total++;
+        subjStats[subjKey].total++;
         totalCon++;
-        if (status === 'present') {
-          subjStats[slot.subjectId].attended++;
+        if (status === 'present' || status === 'duty') {
+          subjStats[subjKey].attended++;
           totalAtt++;
+          if (status === 'duty') {
+            subjStats[subjKey].duty++;
+            totalDuty++;
+            dutyLog.push({ date: ds, subjectId: subjKey, time: timeVal, note: note || 'CR Official Work' });
+          }
         } else {
-          subjStats[slot.subjectId].bunked++;
+          subjStats[subjKey].bunked++;
           totalBunk++;
-          bunkLog.push({ date: ds, subjectId: slot.subjectId, time: slot.time, note });
+          bunkLog.push({ date: ds, subjectId: subjKey, time: timeVal, note });
         }
       });
       cur.setDate(cur.getDate() + 1);
     }
 
     bunkLog.sort((a, b) => b.date.localeCompare(a.date));
-    return { subjStats, totalAtt, totalBunk, totalCon, bunkLog };
+    dutyLog.sort((a, b) => b.date.localeCompare(a.date));
+    return { subjStats, totalAtt, totalBunk, totalDuty, totalCon, bunkLog, dutyLog };
   }
 
   function calc75Advice(attended, total) {
@@ -379,6 +435,124 @@ const AcademicOS = (() => {
     render();
   }
 
+  function toggleAddDayLecDrawer() {
+    showAddDayLecDrawer = !showAddDayLecDrawer;
+    editingSlotIdx = null;
+    render();
+  }
+
+  function toggleEditSlot(idx) {
+    editingSlotIdx = (editingSlotIdx === idx) ? null : idx;
+    showAddDayLecDrawer = false;
+    render();
+  }
+
+  function ensureCustomSlotsForDate(sem, ds) {
+    if (!sem.recordsByDate[ds]) sem.recordsByDate[ds] = { slots: {} };
+    if (!sem.recordsByDate[ds].slots) sem.recordsByDate[ds].slots = {};
+    if (!Array.isArray(sem.recordsByDate[ds].customSlots)) {
+      const base = getSlotsForDate(sem, ds);
+      sem.recordsByDate[ds].customSlots = base.map(x => ({
+        time: x.time || '',
+        subjectId: x.subjectId || '',
+        note: x.note || ''
+      }));
+    }
+    return sem.recordsByDate[ds];
+  }
+
+  function addDayLecture() {
+    const subjEl = document.getElementById('dayAddSubjInput');
+    const timeEl = document.getElementById('dayAddTimeInput');
+    const statusEl = document.getElementById('dayAddStatusSelect');
+    const noteEl = document.getElementById('dayAddNoteInput');
+    const subjectId = (subjEl ? subjEl.value : '').trim();
+    const time = (timeEl ? timeEl.value : '').trim() || 'Flexible';
+    const status = (statusEl ? statusEl.value : 'present') || 'present';
+    const note = (noteEl ? noteEl.value : '').trim();
+    if (!subjectId) return;
+
+    const sem = getActiveSem();
+    const rec = ensureCustomSlotsForDate(sem, selectedDate);
+    delete rec.wholeDay;
+    const newIdx = rec.customSlots.length;
+    rec.customSlots.push({ time, subjectId, note: '' });
+    rec.slots[newIdx] = { status, note };
+    showAddDayLecDrawer = false;
+    pushCloud();
+    render();
+  }
+
+  function saveSlotEdit(idx) {
+    const subjEl = document.getElementById(`editSubj_${idx}`);
+    const timeEl = document.getElementById(`editTime_${idx}`);
+    const noteEl = document.getElementById(`editNote_${idx}`);
+    const newSubj = (subjEl ? subjEl.value : '').trim();
+    const newTime = (timeEl ? timeEl.value : '').trim();
+    const newNote = (noteEl ? noteEl.value : '').trim();
+
+    const sem = getActiveSem();
+    const rec = ensureCustomSlotsForDate(sem, selectedDate);
+    if (rec.customSlots[idx]) {
+      if (newSubj) rec.customSlots[idx].subjectId = newSubj;
+      if (newTime) rec.customSlots[idx].time = newTime;
+    }
+    const existing = rec.slots[idx] || {};
+    rec.slots[idx] = {
+      status: existing.status || (slotHasEnded(selectedDate, newTime || rec.customSlots[idx]?.time) ? 'present' : 'present'),
+      note: newNote
+    };
+    editingSlotIdx = null;
+    pushCloud();
+    render();
+  }
+
+  function removeDaySlot(idx) {
+    const sem = getActiveSem();
+    const rec = ensureCustomSlotsForDate(sem, selectedDate);
+    rec.customSlots.splice(idx, 1);
+    const nextSlots = {};
+    Object.keys(rec.slots || {}).forEach(k => {
+      const n = parseInt(k, 10);
+      if (n < idx) nextSlots[n] = rec.slots[n];
+      else if (n > idx) nextSlots[n - 1] = rec.slots[n];
+    });
+    rec.slots = nextSlots;
+    editingSlotIdx = null;
+    selectedSlots.clear();
+    pushCloud();
+    render();
+  }
+
+  function setTrackingMode(mode) {
+    const sem = getActiveSem();
+    sem.trackingMode = (mode === 'manual') ? 'manual' : 'auto';
+    pushCloud();
+    render();
+  }
+
+  function addVacationRange() {
+    const lblEl = document.getElementById('vacLabelInput');
+    const sEl = document.getElementById('vacStartInput');
+    const eEl = document.getElementById('vacEndInput');
+    const label = (lblEl ? lblEl.value : '').trim() || 'College Break / Vacation';
+    const startDate = sEl ? sEl.value : '';
+    const endDate = eEl ? eEl.value : '';
+    if (!startDate || !endDate) return;
+    const sem = getActiveSem();
+    if (!Array.isArray(sem.vacations)) sem.vacations = [];
+    sem.vacations.push({ id: 'vac_' + Date.now(), label, startDate: startDate <= endDate ? startDate : endDate, endDate: startDate <= endDate ? endDate : startDate });
+    pushCloud();
+    render();
+  }
+
+  function removeVacationRange(id) {
+    const sem = getActiveSem();
+    sem.vacations = (sem.vacations || []).filter(v => v.id !== id);
+    pushCloud();
+    render();
+  }
+
   function shiftSelectedDate(deltaDays) {
     const d = parseDateLocal(selectedDate);
     d.setDate(d.getDate() + deltaDays);
@@ -407,6 +581,8 @@ const AcademicOS = (() => {
   function setSelectedDate(ds) {
     selectedDate = ds || todayStr();
     selectedSlots.clear();
+    showAddDayLecDrawer = false;
+    editingSlotIdx = null;
     render();
   }
 
@@ -421,26 +597,35 @@ const AcademicOS = (() => {
     if (!sem.recordsByDate[selectedDate]) sem.recordsByDate[selectedDate] = { slots: {} };
     if (!sem.recordsByDate[selectedDate].slots) sem.recordsByDate[selectedDate].slots = {};
     if (sem.recordsByDate[selectedDate].wholeDay) delete sem.recordsByDate[selectedDate].wholeDay;
-    sem.recordsByDate[selectedDate].slots[idx] = { status, note: note || '' };
+    const prev = sem.recordsByDate[selectedDate].slots[idx] || {};
+    const finalNote = (note !== undefined && note !== null)
+      ? note
+      : (status === 'duty' && !prev.note ? 'CR Official Work' : (prev.note || ''));
+    sem.recordsByDate[selectedDate].slots[idx] = { status, note: finalNote };
     selectedSlots.delete(idx);
     pushCloud();
     render();
   }
 
-  function bunkSelected(chipText) {
+  function applyBulkStatus(targetStatus, chipText) {
     if (selectedSlots.size === 0) return;
     const noteInput = document.getElementById('bunkNoteInput');
-    const note = chipText || (noteInput ? noteInput.value.trim() : '');
+    const rawNote = chipText || (noteInput ? noteInput.value.trim() : '');
+    const note = rawNote || (targetStatus === 'duty' ? 'CR Official Work' : '');
     const sem = getActiveSem();
     if (!sem.recordsByDate[selectedDate]) sem.recordsByDate[selectedDate] = { slots: {} };
     if (!sem.recordsByDate[selectedDate].slots) sem.recordsByDate[selectedDate].slots = {};
     delete sem.recordsByDate[selectedDate].wholeDay;
     selectedSlots.forEach(idx => {
-      sem.recordsByDate[selectedDate].slots[idx] = { status: 'bunk', note };
+      sem.recordsByDate[selectedDate].slots[idx] = { status: targetStatus, note };
     });
     selectedSlots.clear();
     pushCloud();
     render();
+  }
+
+  function bunkSelected(chipText) {
+    applyBulkStatus('bunk', chipText);
   }
 
   function markWholeDay(mode) {
@@ -570,15 +755,26 @@ const AcademicOS = (() => {
     const overall = calc75Advice(rangeStats.totalAtt, rangeStats.totalCon);
 
     const selDayCode = dayCodeOf(selectedDate);
-    const selSlots = (sem.timetable && sem.timetable[selDayCode]) ? sem.timetable[selDayCode] : [];
+    const selSlots = getSlotsForDate(sem, selectedDate);
     const selDayRec = (sem.recordsByDate && sem.recordsByDate[selectedDate]) ? sem.recordsByDate[selectedDate] : null;
+    const isCustomDay = !!(selDayRec && Array.isArray(selDayRec.customSlots));
+    const dayVac = getVacationForDate(sem, selectedDate);
     const isToday = selectedDate === todayStr();
+    const isManualMode = sem.trackingMode === 'manual';
 
     const upcomingExams = (sem.exams || []).filter(e => !e.done && daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
     const nextExam = upcomingExams[0] || null;
     const nextDays = nextExam ? daysUntil(nextExam.date) : null;
 
-    const isOutOfTerm = (sem.endDate && rStart > sem.endDate) || (sem.startDate && rEnd < sem.startDate) || (rangeStats.totalCon === 0 && rangePreset !== 'sem' && sem.endDate && todayStr() > sem.endDate);
+    const isOutOfTerm = !isManualMode && rangeStats.totalCon === 0 && ((sem.endDate && rStart > sem.endDate) || (sem.startDate && rEnd < sem.startDate) || (rangePreset !== 'sem' && sem.endDate && todayStr() > sem.endDate));
+
+    // Build subject keys cleanly for 75% Guardian (configured subjects + any ad-hoc daily subjects logged)
+    const guardianKeys = [...subjects];
+    Object.keys(rangeStats.subjStats || {}).forEach(k => {
+      if (!guardianKeys.some(s => s.id === k) && rangeStats.subjStats[k].total > 0) {
+        guardianKeys.push({ id: k, code: 'Custom', name: k });
+      }
+    });
 
     // ── Segment A: TODAY ────────────────────────────────────
     const todayHtml = `
@@ -610,19 +806,77 @@ const AcademicOS = (() => {
           </div>
         </div>
 
-        <!-- Secondary Day Controls (Zero Clipping) -->
+        <!-- Flexible Day Controls -->
         <div class="day-controls-row">
           <button type="button" class="mini-btn" onclick="AcademicOS.markWholeDay('holiday')">Holiday</button>
-          <button type="button" class="mini-btn absent" onclick="AcademicOS.markWholeDay('bunk')">Bunk Full Day</button>
+          <button type="button" class="mini-btn absent" onclick="AcademicOS.markWholeDay('bunk')">Bunk Day</button>
+          <button type="button" class="mini-btn ${showAddDayLecDrawer ? 'present' : ''}" onclick="AcademicOS.toggleAddDayLecDrawer()">+ Lecture</button>
           <div class="overflow-menu-wrap" style="margin-left:auto;">
             <button type="button" class="icon-btn-sm overflow-trigger" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Day actions">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
             </button>
             <div class="overflow-dropdown">
-              <button type="button" class="overflow-item" onclick="this.parentElement.classList.remove('open'); AcademicOS.clearDayOverrides()">Reset Day</button>
+              <button type="button" class="overflow-item" onclick="this.parentElement.classList.remove('open'); AcademicOS.clearDayOverrides()">Reset Day to Template</button>
+              <button type="button" class="overflow-item" onclick="this.parentElement.classList.remove('open'); AcademicOS.setSegment('schedule')">Manage Breaks &amp; Mode</button>
             </div>
           </div>
         </div>
+
+        ${dayVac && !isCustomDay ? `
+          <div class="out-of-term-banner" style="margin-top:10px;">
+            <span>Break Active: <strong>${esc(dayVac.label)}</strong> (No lectures counted).</span>
+            <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddDayLecDrawer()">+ Add Ad-hoc</button>
+          </div>
+        ` : ''}
+
+        ${showAddDayLecDrawer ? `
+          <div class="add-subj-drawer" style="margin-top:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+              <strong style="font-size:12.5px;">Add Lecture on ${esc(selectedDate)}</strong>
+              <span class="attend-sub">This day only</span>
+            </div>
+            ${subjects.length ? `
+              <div class="quick-chips-wrap" style="margin-top:0;margin-bottom:8px;">
+                ${subjects.map(s => `<button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='${esc(s.id)}'">${esc(s.id)}</button>`).join('')}
+                <button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='Orientation'">Orientation</button>
+                <button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='CR Duty'">CR Duty</button>
+              </div>
+            ` : `
+              <div class="quick-chips-wrap" style="margin-top:0;margin-bottom:8px;">
+                <button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='Orientation'">Orientation</button>
+                <button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='Guest Lecture'">Guest Lecture</button>
+                <button type="button" class="sem-pill" onclick="document.getElementById('dayAddSubjInput').value='CR Duty'">CR Duty</button>
+              </div>
+            `}
+            <div class="term-grid-2">
+              <div class="term-field">
+                <label for="dayAddSubjInput">Subject / Activity</label>
+                <input id="dayAddSubjInput" class="input" placeholder="e.g. FM / Orientation" />
+              </div>
+              <div class="term-field">
+                <label for="dayAddTimeInput">Time (Optional)</label>
+                <input id="dayAddTimeInput" class="input" placeholder="09:00–10:00" />
+              </div>
+              <div class="term-field">
+                <label for="dayAddStatusSelect">Status</label>
+                <select id="dayAddStatusSelect" class="input">
+                  <option value="present">Present (Attended)</option>
+                  <option value="duty">CR Duty (Official Work)</option>
+                  <option value="bunk">Bunked</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
+              <div class="term-field">
+                <label for="dayAddNoteInput">Note / Reason</label>
+                <input id="dayAddNoteInput" class="input" placeholder="Optional note" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+              <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddDayLecDrawer()">Cancel</button>
+              <button type="button" class="btn btn-accent btn-xs" onclick="AcademicOS.addDayLecture()">Save Lecture</button>
+            </div>
+          </div>
+        ` : ''}
 
         ${selDayRec && selDayRec.wholeDay ? `
           <div class="today-row" style="margin-top:10px">
@@ -633,12 +887,23 @@ const AcademicOS = (() => {
           </div>
         ` : `
           <div class="today-list">
-            ${selSlots.length === 0 ? `<div class="attend-sub" style="padding:12px 0;">No lectures scheduled for ${selDayCode}.</div>` : selSlots.map((slot, idx) => {
+            ${selSlots.length === 0 ? `
+              <div class="attend-sub" style="padding:12px 0;">
+                ${isManualMode
+                  ? `Pre-timetable / Flexible mode (${esc(selDayCode)}): skipped days stay blank. Tap <strong>+ Lecture</strong> above to log Orientation, ad-hoc classes, or CR Duty.`
+                  : `No lectures scheduled for ${esc(selDayCode)}. Tap <strong>+ Lecture</strong> above to add an extra or ad-hoc class.`}
+              </div>
+            ` : selSlots.map((slot, idx) => {
               const ov = selDayRec && selDayRec.slots && selDayRec.slots[idx];
               const ended = slotHasEnded(selectedDate, slot.time);
               const status = ov ? ov.status : (ended ? 'present' : 'upcoming');
               const note = ov && ov.note ? ov.note : '';
+              const subjLabel = (ov && ov.subjectOverride ? ov.subjectOverride : slot.subjectId) || 'Lecture';
+              const timeLabel = (ov && ov.timeOverride ? ov.timeOverride : slot.time) || 'Flexible';
               const checked = selectedSlots.has(idx);
+              const isEditingThis = editingSlotIdx === idx;
+              const badgeCls = status === 'present' ? 'pill-ok' : (status === 'duty' ? 'pill-duty' : (status === 'bunk' ? 'pill-danger' : 'pill-warn'));
+              const badgeLbl = status === 'present' ? 'Present' : (status === 'duty' ? 'CR Duty' : (status === 'bunk' ? 'Bunked' : (status === 'cancelled' ? 'Cancelled' : 'Upcoming')));
               return `
                 <div class="today-row-v2">
                   <div class="today-row-top">
@@ -646,17 +911,46 @@ const AcademicOS = (() => {
                       <input type="checkbox" ${checked ? 'checked' : ''} onchange="AcademicOS.toggleSlotSelect(${idx})" />
                     </label>
                     <div class="today-left" style="flex:1;min-width:0;">
-                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                        <span class="today-subj">${esc(slot.subjectId)}</span>
-                        <span class="pill-badge ${status === 'present' ? 'pill-ok' : status === 'bunk' ? 'pill-danger' : 'pill-warn'}">
-                          ${status === 'present' ? 'Present' : status === 'bunk' ? 'Bunked' : status === 'cancelled' ? 'Cancelled' : 'Upcoming'}
-                        </span>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                        <span class="today-subj">${esc(subjLabel)}</span>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                          <span class="pill-badge ${badgeCls}">${badgeLbl}</span>
+                          <button type="button" class="btn btn-ghost btn-xs" style="padding:3px 7px;font-size:11px;" onclick="AcademicOS.toggleEditSlot(${idx})">Edit</button>
+                        </div>
                       </div>
-                      <span class="today-time">${esc(slot.time)}${slot.note ? ' · ' + esc(slot.note) : ''}${note ? ` — "${esc(note)}"` : ''}</span>
+                      <span class="today-time">${esc(timeLabel)}${slot.note ? ' · ' + esc(slot.note) : ''}${note ? ` — "${esc(note)}"` : ''}</span>
                     </div>
                   </div>
-                  <div class="lec-seg-3" role="group" aria-label="Attendance status for ${esc(slot.subjectId)}">
+
+                  ${isEditingThis ? `
+                    <div class="add-subj-drawer" style="margin-top:8px;margin-bottom:4px;">
+                      <div class="term-grid-2">
+                        <div class="term-field">
+                          <label for="editSubj_${idx}">Subject (This Day Only)</label>
+                          <input id="editSubj_${idx}" class="input" value="${esc(subjLabel)}" placeholder="Subject / Topic" />
+                        </div>
+                        <div class="term-field">
+                          <label for="editTime_${idx}">Time</label>
+                          <input id="editTime_${idx}" class="input" value="${esc(timeLabel)}" placeholder="09:00–10:00" />
+                        </div>
+                      </div>
+                      <div class="term-field" style="margin-top:6px;">
+                        <label for="editNote_${idx}">Note (CR Work / Reason / Substitute)</label>
+                        <input id="editNote_${idx}" class="input" value="${esc(note)}" placeholder="e.g. CR Official Work, Substitute Prof, Locho" />
+                      </div>
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+                        <button type="button" class="mini-btn absent" onclick="AcademicOS.removeDaySlot(${idx})">Remove</button>
+                        <div style="display:flex;gap:6px;">
+                          <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleEditSlot(${idx})">Cancel</button>
+                          <button type="button" class="btn btn-accent btn-xs" onclick="AcademicOS.saveSlotEdit(${idx})">Save</button>
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+
+                  <div class="lec-seg-4" role="group" aria-label="Attendance status for ${esc(subjLabel)}">
                     <button type="button" class="lec-seg-opt ${status === 'present' ? 'active-present' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'present')">Present</button>
+                    <button type="button" class="lec-seg-opt ${status === 'duty' ? 'active-duty' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'duty')">CR Duty</button>
                     <button type="button" class="lec-seg-opt ${status === 'bunk' ? 'active-bunk' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'bunk')">Bunk</button>
                     <button type="button" class="lec-seg-opt ${status === 'cancelled' ? 'active-cancelled' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'cancelled')">Cancel</button>
                   </div>
@@ -669,13 +963,17 @@ const AcademicOS = (() => {
 
       ${selectedSlots.size > 0 ? `
         <div class="bulk-bunk-sheet" id="bulkBunkSheet">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
             <strong style="font-size:13px;">${selectedSlots.size} Lecture(s) Selected</strong>
-            <button type="button" class="mini-btn absent" onclick="AcademicOS.bunkSelected()">Bunk Selected (${selectedSlots.size})</button>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="mini-btn present" onclick="AcademicOS.applyBulkStatus('duty')">CR Duty (${selectedSlots.size})</button>
+              <button type="button" class="mini-btn absent" onclick="AcademicOS.applyBulkStatus('bunk')">Bunk (${selectedSlots.size})</button>
+            </div>
           </div>
-          <input id="bunkNoteInput" class="input" placeholder="Reason (optional)" style="width:100%;" />
+          <input id="bunkNoteInput" class="input" placeholder="Note / Reason (CR college work or bunk reason)" style="width:100%;" />
           <div class="quick-chips-wrap">
-            ${QUICK_CHIPS.map(c => `<button type="button" class="sem-pill" onclick="document.getElementById('bunkNoteInput').value='${esc(c)}'; AcademicOS.bunkSelected('${esc(c)}')">${esc(c)}</button>`).join('')}
+            ${DUTY_CHIPS.map(c => `<button type="button" class="sem-pill pill-duty-chip" onclick="document.getElementById('bunkNoteInput').value='${esc(c)}'; AcademicOS.applyBulkStatus('duty', '${esc(c)}')">${esc(c)}</button>`).join('')}
+            ${BUNK_CHIPS.map(c => `<button type="button" class="sem-pill" onclick="document.getElementById('bunkNoteInput').value='${esc(c)}'; AcademicOS.applyBulkStatus('bunk', '${esc(c)}')">${esc(c)}</button>`).join('')}
           </div>
         </div>
       ` : ''}
@@ -758,8 +1056,8 @@ const AcademicOS = (() => {
         ` : ''}
 
         <div class="subj-attend-grid">
-          ${subjects.length === 0 ? `<div class="attend-sub">No subjects added for Sem ${semNum}. Tap + Subject above.</div>` : subjects.map(s => {
-            const stRaw = rangeStats.subjStats[s.id] || { attended: 0, total: 0 };
+          ${guardianKeys.length === 0 ? `<div class="attend-sub">No subjects added for Sem ${semNum}. Tap + Subject above.</div>` : guardianKeys.map(s => {
+            const stRaw = rangeStats.subjStats[s.id] || { attended: 0, duty: 0, total: 0 };
             const hasData = stRaw.total > 0;
             const st = calc75Advice(stRaw.attended, stRaw.total);
             const barWidth = hasData ? Math.min(100, st.pct) : 0;
@@ -768,7 +1066,7 @@ const AcademicOS = (() => {
             return `
               <div class="subj-attend-item">
                 <div class="subj-attend-top">
-                  <span class="subj-attend-name">${esc(s.id)} <span class="attend-sub tabular-nums">(${stRaw.attended}/${stRaw.total})</span></span>
+                  <span class="subj-attend-name">${esc(s.id)} <span class="attend-sub tabular-nums">(${stRaw.attended}/${stRaw.total}${stRaw.duty ? ` · ${stRaw.duty} CR` : ''})</span></span>
                   <span class="pill-badge tabular-nums ${badgeClass}">${hasData ? st.pct.toFixed(1) + '%' : 'N/A'}</span>
                 </div>
                 <div class="attend-bar-track" style="position:relative;">
@@ -783,6 +1081,28 @@ const AcademicOS = (() => {
           }).join('')}
         </div>
       </section>
+
+      ${rangeStats.dutyLog && rangeStats.dutyLog.length > 0 ? `
+        <section class="attend-card">
+          <div class="attend-head-row">
+            <div class="attend-title-group">
+              <span class="attend-title">CR Official Duty Log (${rangeStats.dutyLog.length})</span>
+              <span class="attend-sub">College work lectures credited as Present</span>
+            </div>
+          </div>
+          <div class="today-list">
+            ${rangeStats.dutyLog.slice(0, 25).map(d => `
+              <div class="today-row">
+                <div class="today-left">
+                  <span class="today-time">${esc(d.date)} · ${esc(d.time)}</span>
+                  <span class="today-subj">${esc(d.subjectId)} — "${esc(d.note)}"</span>
+                </div>
+                <span class="pill-badge pill-duty">CR Duty</span>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      ` : ''}
 
       <section class="attend-card">
         <div class="attend-head-row">
@@ -808,13 +1128,17 @@ const AcademicOS = (() => {
     // ── Segment C: SCHEDULE ─────────────────────────────────
     const ttSlots = (sem.timetable && sem.timetable[selectedTtDay]) ? sem.timetable[selectedTtDay] : [];
     const scheduleHtml = `
-      <!-- Term Dates Card (Fixed 2-Col CSS Grid) -->
+      <!-- Term Dates, Tracking Mode & Vacation Breaks -->
       <section class="attend-card">
         <div class="attend-head-row">
           <div class="attend-title-group">
-            <span class="attend-title">Sem ${semNum} Term Dates</span>
-            <span class="attend-sub">Clamps reading vacation &amp; Full Sem calculations</span>
+            <span class="attend-title">Sem ${semNum} Term Dates &amp; Tracking Mode</span>
+            <span class="attend-sub">Flexible pre-timetable mode keeps skipped days clean</span>
           </div>
+        </div>
+        <div class="attend-subnav" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px;">
+          <button type="button" class="attend-seg-btn ${sem.trackingMode !== 'manual' ? 'active' : ''}" onclick="AcademicOS.setTrackingMode('auto')">Auto-Green (Timetable)</button>
+          <button type="button" class="attend-seg-btn ${sem.trackingMode === 'manual' ? 'active' : ''}" onclick="AcademicOS.setTrackingMode('manual')">Flexible / Manual</button>
         </div>
         <div class="term-grid-2">
           <div class="term-field">
@@ -827,6 +1151,42 @@ const AcademicOS = (() => {
           </div>
         </div>
         <button type="button" class="btn btn-accent btn-sm" style="width:100%;margin-top:10px;" onclick="AcademicOS.updateSemDates()">Save Term Dates</button>
+      </section>
+
+      <!-- Multi-Day Holidays / Reading Vacation Ranges -->
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Vacations &amp; Multi-Day Breaks</span>
+            <span class="attend-sub">Dates inside any break are skipped automatically</span>
+          </div>
+        </div>
+        <div class="today-list">
+          ${(sem.vacations || []).length === 0 ? `<div class="attend-sub">No multi-day breaks added for Sem ${semNum}.</div>` : (sem.vacations || []).map(v => `
+            <div class="tt-slot-line">
+              <div>
+                <strong>${esc(v.label)}</strong>
+                <span class="attend-sub"> · ${esc(v.startDate)} to ${esc(v.endDate)}</span>
+              </div>
+              <button type="button" class="mini-btn absent" onclick="AcademicOS.removeVacationRange('${esc(v.id)}')">Remove</button>
+            </div>
+          `).join('')}
+        </div>
+        <div class="term-grid-2" style="margin-top:8px;">
+          <div class="term-field" style="grid-column:span 2;">
+            <label for="vacLabelInput">Break Name</label>
+            <input id="vacLabelInput" class="input" placeholder="e.g. Reading Vacation / Diwali Break" />
+          </div>
+          <div class="term-field">
+            <label for="vacStartInput">From</label>
+            <input id="vacStartInput" type="date" class="input" />
+          </div>
+          <div class="term-field">
+            <label for="vacEndInput">To</label>
+            <input id="vacEndInput" type="date" class="input" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" style="width:100%;margin-top:8px;" onclick="AcademicOS.addVacationRange()">+ Add Break Range</button>
       </section>
 
       <!-- Weekly Timetable (Mon-Sat Day Selector + Edit Mode) -->
@@ -978,8 +1338,10 @@ const AcademicOS = (() => {
 
   return {
     init, render, setSem, setSegment, setTtDay, toggleTtEditMode, toggleAddSubjDrawer,
+    toggleAddDayLecDrawer, toggleEditSlot, addDayLecture, saveSlotEdit, removeDaySlot,
+    setTrackingMode, addVacationRange, removeVacationRange,
     setPreset, setCustomRange, setSelectedDate, shiftSelectedDate,
-    toggleSlotSelect, setSlotStatus, bunkSelected, markWholeDay, clearDayOverrides,
+    toggleSlotSelect, setSlotStatus, applyBulkStatus, bunkSelected, markWholeDay, clearDayOverrides,
     updateSemDates, addSubject, addTimetableSlot, removeTimetableSlot,
     addExam, toggleExam, removeExam, enableReminder, testReminder, pingWhatsAppSummary
   };
