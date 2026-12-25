@@ -18,9 +18,12 @@ const App = (() => {
 
   // ── Helpers ────────────────────────────────────────────────
   function esc(t) {
-    const d = document.createElement('div');
-    d.textContent = t;
-    return d.innerHTML;
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function find(subId, unitId, partId) {
@@ -595,6 +598,9 @@ const App = (() => {
           else if (fieldKey === 'ese') num = Math.min(Math.max(0, num), maxEse);
           s.marks[fieldKey] = num;
         }
+        const cardEl = document.querySelector(`.marks-subject-card[data-sub-id="${subId}"]`);
+        const inpEl = cardEl ? cardEl.querySelector(`input[data-field="${fieldKey}"]`) : null;
+        if (inpEl && parseFloat(inpEl.value) !== num) inpEl.value = num;
       }
     }
     saveData(data);
@@ -729,10 +735,15 @@ const App = (() => {
   }
 
   function resetAllMarks() {
-    data.subjects.forEach(s => { s.marks = createDefaultMarks(); });
+    const activeSem = (window.MarksHub && typeof MarksHub.getActiveMarksSem === 'function')
+      ? MarksHub.getActiveMarksSem()
+      : ((data.settings && data.settings.currentSem) || 1);
+    data.subjects.forEach(s => {
+      if ((s.sem || 1) === activeSem) s.marks = createDefaultMarks();
+    });
     persist();
     MarksHub.renderMarksHub();
-    toast('Reset all marks to 0');
+    toast(`Reset Semester ${activeSem} marks to 0`);
   }
 
   // ── Main Render ────────────────────────────────────────────
@@ -749,43 +760,6 @@ const App = (() => {
 
     const activeTab = (data.settings && data.settings.activeTab) ? data.settings.activeTab : 'pdf';
     switchTab(activeTab);
-    return;
-    const pdfView = document.getElementById('pdfTrackerView');
-    const marksView = document.getElementById('marksHubView');
-    const calcView = document.getElementById('calculatorView');
-    const btnPdf = document.getElementById('tabPdfBtn');
-    const btnMarks = document.getElementById('tabMarksBtn');
-    const btnCalc = document.getElementById('tabCalcBtn');
-    const bNavMaterials = document.getElementById('bNavMaterials');
-    const bNavMarks = document.getElementById('bNavMarks');
-    const bNavCalc = document.getElementById('bNavCalc');
-
-    [btnPdf, btnMarks, btnCalc, bNavMaterials, bNavMarks, bNavCalc].forEach(el => {
-      if (el) el.classList.remove('active');
-    });
-
-    if (activeTab === 'marks') {
-      if (pdfView) { pdfView.style.display = 'none'; pdfView.classList.remove('active'); }
-      if (calcView) { calcView.style.display = 'none'; calcView.classList.remove('active'); }
-      if (marksView) { marksView.style.display = 'block'; marksView.classList.add('active'); }
-      if (btnMarks) btnMarks.classList.add('active');
-      if (bNavMarks) bNavMarks.classList.add('active');
-      MarksHub.renderMarksHub();
-    } else if (activeTab === 'calc') {
-      if (pdfView) { pdfView.style.display = 'none'; pdfView.classList.remove('active'); }
-      if (marksView) { marksView.style.display = 'none'; marksView.classList.remove('active'); }
-      if (calcView) { calcView.style.display = 'block'; calcView.classList.add('active'); }
-      if (btnCalc) btnCalc.classList.add('active');
-      if (bNavCalc) bNavCalc.classList.add('active');
-      if (window.GtuCalculator) GtuCalculator.init();
-    } else {
-      if (marksView) { marksView.style.display = 'none'; marksView.classList.remove('active'); }
-      if (calcView) { calcView.style.display = 'none'; calcView.classList.remove('active'); }
-      if (pdfView) { pdfView.style.display = 'block'; pdfView.classList.add('active'); }
-      if (btnPdf) btnPdf.classList.add('active');
-      if (bNavMaterials) bNavMaterials.classList.add('active');
-      renderSubjectList();
-    }
   }
 
   function renderSubjectList() {
@@ -907,6 +881,7 @@ const App = (() => {
                 <div class="subject-icon-badge">${getSubjectIcon(orig.code, ci)}</div>
                 <div class="subject-title-wrap subject-info">
                   <div class="subject-name editable" contenteditable="true"
+                       onclick="event.stopPropagation()"
                        onfocus="this.dataset.prev=this.textContent"
                        onblur="App.editSubjectName('${s.id}',this)"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}">${esc(orig.name)}</div>
@@ -945,7 +920,12 @@ const App = (() => {
     if (!c) return;
     const t = document.createElement('div');
     t.className = isError ? 'toast toast-error' : 'toast toast-success';
-    t.innerHTML = `<span>${isError ? '✕' : '✓'}</span><span>${msg}</span>`;
+    const iconSpan = document.createElement('span');
+    iconSpan.textContent = isError ? '✕' : '✓';
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = String(msg == null ? '' : msg);
+    t.appendChild(iconSpan);
+    t.appendChild(msgSpan);
     c.appendChild(t);
     const delay = 2400;
     setTimeout(() => t.classList.add('toast-out'), delay);
@@ -1110,19 +1090,23 @@ const App = (() => {
     if (!data.trash) return;
     const idx = data.trash.findIndex(x => x.id === id);
     if (idx === -1) return;
-    const item = data.trash.splice(idx, 1)[0];
+    const item = data.trash[idx];
     if (item.type === 'part' && item.meta && item.payload) {
       const { subId, unitId } = item.meta;
       const { u } = find(subId, unitId);
-      if (u) {
-        if (!u.parts) u.parts = [];
-        u.parts.push(item.payload);
-        persist(); render();
-        renderTrashList();
-        toast(`Restored: ${item.name}`);
+      if (!u) {
+        toast('Original unit no longer exists', true);
         return;
       }
+      data.trash.splice(idx, 1);
+      if (!u.parts) u.parts = [];
+      u.parts.push(item.payload);
+      persist(); render();
+      renderTrashList();
+      toast(`Restored: ${item.name}`);
+      return;
     }
+    data.trash.splice(idx, 1);
     persist(); render();
     renderTrashList();
     toast(`Restored item`);
@@ -1224,6 +1208,7 @@ const App = (() => {
       } catch (_) { toast('Failed to import backup', true); }
     };
     reader.readAsText(file);
+    event.target.value = '';
   }
 
   function resetToSyllabusDefaults() {

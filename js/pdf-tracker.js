@@ -219,13 +219,21 @@ const PdfTracker = (() => {
     App.toast(`Task status: ${statusTexts[p.projectStatus] || p.projectStatus}`);
   }
 
+  function safeHttpUrl(u) {
+    try {
+      const parsed = new URL(String(u || '').trim());
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:') ? parsed.href : '';
+    } catch (_) { return ''; }
+  }
+
   function renderPart(subId, uId, p, ci, u, s) {
     const esc = App.esc;
     const isPractical = isPracticalUnit(s, u);
     const isDone = !!p.downloaded;
     const isPrinted = !!p.printed;
     const hasPdf = !!p.pdfFileName;
-    const hasDrive = !!p.pdfDriveUrl;
+    const safeDriveUrl = safeHttpUrl(p.pdfDriveUrl);
+    const hasDrive = !!safeDriveUrl;
     const isAttached = hasPdf || hasDrive;
 
     const pStatus = p.projectStatus || 'not_started';
@@ -287,7 +295,7 @@ const PdfTracker = (() => {
 
             <div class="part-attachment-actions">
               ${hasDrive ? `
-                <a href="${esc(p.pdfDriveUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-pdf ${isPractical ? 'btn-view-practical' : ''}" title="Open file in new tab" onclick="event.stopPropagation()">
+                <a href="${esc(safeDriveUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-pdf ${isPractical ? 'btn-view-practical' : ''}" title="Open file in new tab" onclick="event.stopPropagation()">
                   <span class="btn-view-pdf-icon">${SVG.fileDoc}</span>
                   <span>${isPractical ? 'Open Work' : 'Open PDF'}</span>
                   <span class="btn-view-pdf-ext">${SVG.externalLink}</span>

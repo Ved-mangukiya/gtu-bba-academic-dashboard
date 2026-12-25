@@ -226,10 +226,15 @@ const Cloud = (() => {
     lastSavedCanonical = getCanonicalJSON(data);
     lastLocalSaveTime = Date.now();
 
-    // 2. Push immediately via REST (fastest & most reliable)
-    if (!isRemoteUpdate) {
-      updateStatus('syncing', 'Syncing...');
-      pushToCloudREST(data);
+      // 2. Push immediately via REST (fastest & most reliable)
+      if (!isRemoteUpdate) {
+        updateStatus('syncing', 'Syncing...');
+        pushToCloudREST(data).then((ok) => {
+          if (!ok && !db) {
+            updateStatus('offline', 'Local Saved · Offline');
+            if (typeof onError === 'function') onError(new Error('REST sync failed'));
+          }
+        });
 
       // 3. Also push via Firebase SDK if connected
       if (db) {

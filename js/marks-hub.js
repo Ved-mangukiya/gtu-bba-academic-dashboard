@@ -61,16 +61,15 @@ const MarksHub = (() => {
     let hasInternalDeclared = false;
 
     if (m.isLumpsum) {
-      if (typeof m.internalLumpsum === 'number' && m.internalLumpsum > 0) {
+      if (typeof m.internalLumpsum === 'number' && !isNaN(m.internalLumpsum)) {
         internalTotal = Math.min(Math.max(m.internalLumpsum, 0), maxInternal);
         hasInternalDeclared = true;
       }
     } else {
-      const hasMidRaw = typeof m.internalMidRaw === 'number' && m.internalMidRaw > 0;
-      const hasMid = typeof m.internalMid === 'number' && m.internalMid > 0;
+      const hasMidRaw = typeof m.internalMidRaw === 'number' && !isNaN(m.internalMidRaw);
+      const hasMid = typeof m.internalMid === 'number' && !isNaN(m.internalMid);
       if (hasMidRaw) {
         // Official College Scheme: Internal Exam of 40 marks converted directly to 30 marks (raw * 0.75)
-        // Example: 40/40 = 30/30 GTU, 36/40 = 27/30 GTU, 20/40 = 15/30 GTU
         internalTotal = Math.min(Math.max(Math.round((m.internalMidRaw * 0.75) * 10) / 10, 0), maxInternal);
         hasInternalDeclared = true;
       } else if (hasMid) {
@@ -79,11 +78,11 @@ const MarksHub = (() => {
       }
     }
 
-    // 0 or null/empty marks mean NOT DECLARED / PENDING EXAM — NOT A BACKLOG!
-    const hasPracticalDeclared = typeof m.practical === 'number' && m.practical > 0;
+    // null / NaN marks mean NOT DECLARED / PENDING; numeric 0 means declared 0 (Backlog / FF)
+    const hasPracticalDeclared = typeof m.practical === 'number' && !isNaN(m.practical);
     const practical = hasPracticalDeclared ? Math.min(Math.max(m.practical, 0), maxPractical) : 0;
 
-    const hasEseDeclared = typeof m.ese === 'number' && m.ese > 0;
+    const hasEseDeclared = typeof m.ese === 'number' && !isNaN(m.ese);
     const ese = hasEseDeclared ? Math.min(Math.max(m.ese, 0), maxEse) : 0;
 
     const totalScore = internalTotal + practical + ese;

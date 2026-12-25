@@ -581,6 +581,15 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
   // ─────────────────────────────────────────────────────────────
   // RENDER MODE 2: UNIVERSAL CUSTOM SPI / SGPA CALCULATOR
   // ─────────────────────────────────────────────────────────────
+  function esc(t) {
+    return String(t == null ? '' : t)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function renderCustomMode(container) {
     let weightedGp = 0;
     let totalCredits = 0;
@@ -601,13 +610,13 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
       `).join('');
 
       rowsHtml += `
-        <tr class="custom-row ${sub.grade === 'FF' ? 'row-fail' : ''}">
+        <tr class="custom-row ${sub.grade === 'FF' ? 'row-fail' : ''}" data-custom-row="${sub.id}">
           <td>
-            <input type="text" class="custom-name-input" value="${sub.name}"
+            <input type="text" class="custom-name-input" value="${esc(sub.name)}"
                    oninput="GtuCalculator.onCustomSubChange('${sub.id}', 'name', this.value)" placeholder="Subject Name" />
           </td>
           <td>
-            <input type="number" class="custom-cred-input" min="1" max="8" value="${sub.credits}"
+            <input type="number" inputmode="decimal" class="custom-cred-input" min="1" max="10" value="${sub.credits}"
                    oninput="GtuCalculator.onCustomSubChange('${sub.id}', 'credits', this.value)" />
           </td>
           <td>
@@ -615,7 +624,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
               ${gradeOptions}
             </select>
           </td>
-          <td class="custom-cp-cell">
+          <td class="custom-cp-cell" data-custom-cp="${sub.id}">
             <strong>${cp} pts</strong>
             <span class="custom-cp-sub">${sub.credits} × ${gp}</span>
           </td>
@@ -649,20 +658,20 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
         <div class="calc-stat-cards-grid">
           <div class="calc-stat-card card-hero-spi">
             <span class="calc-stat-lbl">Calculated SPI / SGPA</span>
-            <span class="calc-stat-val">${spi.toFixed(2)}</span>
-            <span class="calc-stat-sub">${statusText}</span>
+            <span class="calc-stat-val" id="customSpiVal">${spi.toFixed(2)}</span>
+            <span class="calc-stat-sub" id="customSpiStatus">${statusText}</span>
           </div>
 
           <div class="calc-stat-card card-hero-gtu">
             <span class="calc-stat-lbl">GTU Equivalent %</span>
-            <span class="calc-stat-val">${gtuPct.toFixed(1)}%</span>
+            <span class="calc-stat-val" id="customGtuPct">${gtuPct.toFixed(1)}%</span>
             <span class="calc-stat-sub">(SPI - 0.5) × 10</span>
           </div>
 
           <div class="calc-stat-card card-hero-marks">
             <span class="calc-stat-lbl">Total Credits</span>
-            <span class="calc-stat-val">${totalCredits}</span>
-            <span class="calc-stat-sub">Sum of Credit Points: ${weightedGp}</span>
+            <span class="calc-stat-val" id="customTotalCreds">${totalCredits}</span>
+            <span class="calc-stat-sub" id="customTotalPts">Sum of Credit Points: ${weightedGp}</span>
           </div>
         </div>
       </section>
@@ -706,6 +715,34 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     renderCalculatorView();
   }
 
+  function updateCustomLiveDom() {
+    let weightedGp = 0, totalCredits = 0, hasFail = false;
+    customSubjects.forEach(sub => {
+      const gp = getGpForGrade(sub.grade);
+      const cp = sub.credits * gp;
+      weightedGp += cp;
+      totalCredits += sub.credits;
+      if (sub.grade === 'FF') hasFail = true;
+      const rowEl = document.querySelector(`[data-custom-row="${sub.id}"]`);
+      if (rowEl) rowEl.classList.toggle('row-fail', sub.grade === 'FF');
+      const cpEl = document.querySelector(`[data-custom-cp="${sub.id}"]`);
+      if (cpEl) cpEl.innerHTML = `<strong>${cp} pts</strong><span class="custom-cp-sub">${sub.credits} × ${gp}</span>`;
+    });
+    const spi = totalCredits ? Math.round((weightedGp / totalCredits) * 100) / 100 : 0;
+    const gtuPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : 0;
+    const statusText = hasFail ? 'Remedial (FF)' : (spi >= 8.5 ? 'Outstanding' : (spi >= 7.5 ? 'Distinction' : (spi >= 6.5 ? 'First Class' : 'Pass')));
+    const elSpi = document.getElementById('customSpiVal');
+    const elSt = document.getElementById('customSpiStatus');
+    const elPct = document.getElementById('customGtuPct');
+    const elCred = document.getElementById('customTotalCreds');
+    const elPts = document.getElementById('customTotalPts');
+    if (elSpi) elSpi.textContent = spi.toFixed(2);
+    if (elSt) elSt.textContent = statusText;
+    if (elPct) elPct.textContent = `${gtuPct.toFixed(1)}%`;
+    if (elCred) elCred.textContent = String(totalCredits);
+    if (elPts) elPts.textContent = `Sum of Credit Points: ${weightedGp}`;
+  }
+
   function onCustomSubChange(id, field, val) {
     const sub = customSubjects.find(x => x.id === id);
     if (!sub) return;
@@ -717,7 +754,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     } else {
       sub.name = val;
     }
-    renderCalculatorView();
+    updateCustomLiveDom();
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -742,15 +779,15 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
         <tr>
           <td><strong>${s.name}</strong></td>
           <td>
-            <input type="number" class="cgpa-cred-input" min="1" max="30" value="${s.credits}"
+            <input type="number" inputmode="decimal" class="cgpa-cred-input" min="1" max="30" value="${s.credits}"
                    oninput="GtuCalculator.onCgpaChange(${s.sem}, 'credits', this.value)" />
           </td>
           <td>
-            <input type="number" class="cgpa-spi-input" min="0" max="10" step="0.01" placeholder="e.g. 8.50"
+            <input type="number" inputmode="decimal" class="cgpa-spi-input" min="0" max="10" step="0.01" placeholder="e.g. 8.50"
                    value="${hasSpi ? s.spi : ''}"
                    oninput="GtuCalculator.onCgpaChange(${s.sem}, 'spi', this.value)" />
           </td>
-          <td>
+          <td data-cgpa-cp="${s.sem}">
             <strong>${hasSpi ? cp.toFixed(2) : '--'} pts</strong>
           </td>
         </tr>
@@ -790,19 +827,19 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
         <div class="calc-stat-cards-grid">
           <div class="calc-stat-card card-hero-spi">
             <span class="calc-stat-lbl">Cumulative CGPA</span>
-            <span class="calc-stat-val">${cgpa.toFixed(2)}</span>
-            <span class="calc-stat-sub">${completedCredits} of ${totalPlannedCredits} Credits Evaluated</span>
+            <span class="calc-stat-val" id="cgpaHeroVal">${cgpa.toFixed(2)}</span>
+            <span class="calc-stat-sub" id="cgpaHeroSub">${completedCredits} of ${totalPlannedCredits} Credits Evaluated</span>
           </div>
 
           <div class="calc-stat-card card-hero-gtu">
             <span class="calc-stat-lbl">GTU Equivalent %</span>
-            <span class="calc-stat-val">${gtuPct.toFixed(1)}%</span>
+            <span class="calc-stat-val" id="cgpaGtuPct">${gtuPct.toFixed(1)}%</span>
             <span class="calc-stat-sub">(CGPA - 0.5) × 10</span>
           </div>
 
           <div class="calc-stat-card card-hero-marks">
             <span class="calc-stat-lbl">Total Credit Points</span>
-            <span class="calc-stat-val">${completedPoints.toFixed(1)}</span>
+            <span class="calc-stat-val" id="cgpaTotalPts">${completedPoints.toFixed(1)}</span>
             <span class="calc-stat-sub">Earned Points so far</span>
           </div>
         </div>
@@ -812,12 +849,12 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
           <div class="target-planner-head">
             <label for="cgpaGoalInput">Target Final CGPA Goal:</label>
             <div class="target-goal-stepper">
-              <input type="number" id="cgpaGoalInput" min="5" max="10" step="0.1" value="${targetCgpaGoal.toFixed(1)}"
+              <input type="number" inputmode="decimal" id="cgpaGoalInput" min="5" max="10" step="0.1" value="${targetCgpaGoal.toFixed(1)}"
                      oninput="GtuCalculator.onTargetGoalChange(this.value)" />
               <span>CGPA</span>
             </div>
           </div>
-          <div class="target-planner-advice">
+          <div class="target-planner-advice" id="cgpaTargetAdvice">
             ${targetAdviceHtml}
           </div>
         </div>
@@ -841,6 +878,46 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     `;
   }
 
+  function updateCgpaLiveDom() {
+    let completedPoints = 0, completedCredits = 0, totalPlannedCredits = 0;
+    cgpaSemesters.forEach(s => {
+      totalPlannedCredits += s.credits;
+      const hasSpi = typeof s.spi === 'number' && !isNaN(s.spi) && s.spi > 0;
+      const cp = hasSpi ? Math.round(s.credits * s.spi * 100) / 100 : 0;
+      if (hasSpi) { completedPoints += cp; completedCredits += s.credits; }
+      const cpCell = document.querySelector(`[data-cgpa-cp="${s.sem}"]`);
+      if (cpCell) cpCell.innerHTML = `<strong>${hasSpi ? cp.toFixed(2) : '--'} pts</strong>`;
+    });
+    const cgpa = completedCredits ? Math.round((completedPoints / completedCredits) * 100) / 100 : 0;
+    const gtuPct = cgpa >= 5.0 ? Math.round((cgpa - 0.5) * 10 * 100) / 100 : 0;
+    const neededTotalPoints = targetCgpaGoal * totalPlannedCredits;
+    const remainingPoints = neededTotalPoints - completedPoints;
+    const remainingCredits = totalPlannedCredits - completedCredits;
+    const reqFutureSpi = remainingCredits > 0 ? (remainingPoints / remainingCredits) : 0;
+
+    let targetAdviceHtml = '';
+    if (remainingCredits <= 0) {
+      targetAdviceHtml = `All 6 semesters completed. Final CGPA is <strong>${cgpa.toFixed(2)}</strong>.`;
+    } else if (reqFutureSpi > 10.0) {
+      targetAdviceHtml = `<strong>High Target:</strong> Even with 10.00 SPI in remaining ${remainingCredits} credits, max CGPA is <strong>${((completedPoints + remainingCredits * 10) / totalPlannedCredits).toFixed(2)}</strong>.`;
+    } else if (reqFutureSpi <= 4.0) {
+      targetAdviceHtml = `<strong>Comfortable:</strong> Minimum passing SPI (<strong>${Math.max(4.0, reqFutureSpi).toFixed(2)}</strong>) in remaining semesters keeps ${targetCgpaGoal.toFixed(2)} CGPA.`;
+    } else {
+      targetAdviceHtml = `To hit <strong>${targetCgpaGoal.toFixed(2)} CGPA</strong>, average <strong>${reqFutureSpi.toFixed(2)} SPI</strong> over the remaining ${remainingCredits} credits (${(remainingCredits / 20).toFixed(0)} semesters).`;
+    }
+
+    const elVal = document.getElementById('cgpaHeroVal');
+    const elSub = document.getElementById('cgpaHeroSub');
+    const elPct = document.getElementById('cgpaGtuPct');
+    const elPts = document.getElementById('cgpaTotalPts');
+    const elAdv = document.getElementById('cgpaTargetAdvice');
+    if (elVal) elVal.textContent = cgpa.toFixed(2);
+    if (elSub) elSub.textContent = `${completedCredits} of ${totalPlannedCredits} Credits Evaluated`;
+    if (elPct) elPct.textContent = `${gtuPct.toFixed(1)}%`;
+    if (elPts) elPts.textContent = completedPoints.toFixed(1);
+    if (elAdv) elAdv.innerHTML = targetAdviceHtml;
+  }
+
   function onCgpaChange(semNum, field, val) {
     const s = cgpaSemesters.find(x => x.sem === semNum);
     if (!s) return;
@@ -851,14 +928,14 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
       const num = parseInt(val, 10);
       s.credits = isNaN(num) ? 20 : Math.max(1, Math.min(35, num));
     }
-    renderCalculatorView();
+    updateCgpaLiveDom();
   }
 
   function onTargetGoalChange(val) {
     const num = parseFloat(val);
     if (!isNaN(num)) {
       targetCgpaGoal = Math.max(4.0, Math.min(10.0, num));
-      renderCalculatorView();
+      updateCgpaLiveDom();
     }
   }
 

@@ -495,9 +495,12 @@ const AcademicOS = (() => {
   }
 
   function esc(s) {
-    const d = document.createElement('div');
-    d.textContent = s == null ? '' : String(s);
-    return d.innerHTML;
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function daysUntil(dateStr) {
@@ -605,7 +608,7 @@ const AcademicOS = (() => {
     }
     const existing = rec.slots[idx] || {};
     rec.slots[idx] = {
-      status: existing.status || (slotHasEnded(selectedDate, newTime || rec.customSlots[idx]?.time) ? 'present' : 'present'),
+      status: existing.status || (slotHasEnded(selectedDate, newTime || rec.customSlots[idx]?.time) ? 'present' : 'upcoming'),
       note: newNote
     };
     editingSlotIdx = null;

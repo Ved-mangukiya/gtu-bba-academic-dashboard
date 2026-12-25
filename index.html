@@ -17,7 +17,7 @@
       try {
         var pref = localStorage.getItem('gtu_theme_pref') || 'system';
         if (pref === 'system') {
-          var raw = localStorage.getItem('gtu_bba_data_v3');
+          var raw = localStorage.getItem('gtu_bba_pdf_tracker_v5');
           if (raw) {
             var parsed = JSON.parse(raw);
             if (parsed && parsed.settings && (parsed.settings.theme === 'dark' || parsed.settings.theme === 'light')) {
@@ -180,7 +180,7 @@
         </div>
 
         <!-- Actionable Overview Footnote (Zero-State Only) -->
-        <div class="overview-footnote" id="overviewFootnote" style="display:none">
+        <div class="overview-footnote" id="overviewFootnote">
           <div class="footnote-left" id="footnoteMetrics" style="display:none">
             <span id="statToPrint">0</span>
             <span id="statToDownload">0</span>
@@ -690,7 +690,7 @@
             <div class="settings-about-row">
               <div class="settings-about-info">
                 <span class="settings-about-title">GTU BBA Academic Hub</span>
-                <span class="settings-about-ver">Version 2.0 · Native Android Edition</span>
+                <span class="settings-about-ver">Version 2.2 · Native Android Edition</span>
                 <span class="settings-about-author">Designed &amp; developed by <strong>Ved Mangukiya</strong> · SSASIT (GTU 076)</span>
               </div>
             </div>
