@@ -16,6 +16,7 @@ const Cloud = (() => {
   };
 
   const REST_ENDPOINT = "https://bba-pdf-tracker-default-rtdb.firebaseio.com/pdf_tracker.json";
+  const ROLLING_BACKUP_KEY = "gtu_bba_rolling_backups_v1";
 
   let db = null;
   let isRemoteUpdate = false;
@@ -27,6 +28,18 @@ const Cloud = (() => {
   let _dataRef = null;
   let _infoRef = null;
   let _pollInterval = null;
+
+  function recordRollingBackup(dataObj) {
+    try {
+      if (!dataObj || !Array.isArray(dataObj.subjects) || !dataObj.subjects.length) return;
+      const list = JSON.parse(localStorage.getItem(ROLLING_BACKUP_KEY) || '[]');
+      const snap = JSON.stringify(dataObj);
+      if (list.length && list[0].payload === snap) return;
+      list.unshift({ ts: Date.now(), payload: snap });
+      if (list.length > 5) list.length = 5;
+      localStorage.setItem(ROLLING_BACKUP_KEY, JSON.stringify(list));
+    } catch (_) {}
+  }
 
   // Fast canonical serializer for reliable, jitter-free comparison
   function canonicalize(obj) {
@@ -81,13 +94,11 @@ const Cloud = (() => {
           }
           isRemoteUpdate = false;
         }
-      } else {
-        // Cloud node is empty — push current local data to seed cloud immediately
+      } else if (cloudData === null) {
+        // Only seed Firebase when the database node is explicitly null, never on partial/transient responses
         const local = loadData();
-        if (local && local.subjects && local.subjects.length) {
+        if (local && Array.isArray(local.subjects) && local.subjects.length > 0) {
           save(local);
-        } else {
-          save(getDefaultData());
         }
       }
       return true;
@@ -206,8 +217,12 @@ const Cloud = (() => {
   }
 
   function save(data, onError) {
-    // 1. Optimistic Local Save immediately (0ms)
+    // Safety guard: never push an empty subjects array over cloud state
+    if (!data || !Array.isArray(data.subjects) || data.subjects.length === 0) return;
+
+    // 1. Optimistic Local Save + Rolling Backup Checkpoint (0ms)
     saveData(data);
+    recordRollingBackup(data);
     lastSavedCanonical = getCanonicalJSON(data);
     lastLocalSaveTime = Date.now();
 

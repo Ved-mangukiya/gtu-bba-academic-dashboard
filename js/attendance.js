@@ -5,6 +5,7 @@
 
 const AcademicOS = (() => {
   const STORAGE_KEY = 'gtu_bba_academic_os_v2';
+  const BACKUP_RING_KEY = 'gtu_academic_os_backups_v1';
   const RTDB_URL = 'https://bba-pdf-tracker-default-rtdb.firebaseio.com/academic_os.json';
   const MIN_PCT = 75;
   const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -14,6 +15,7 @@ const AcademicOS = (() => {
   let state = null;
   let lastCanonical = '';
   let lastLocalSave = 0;
+  let hasCloudHydrated = false;
 
   // UI View Filters (ephemeral)
   let activeSegment = 'today'; // 'today' | 'guardian' | 'schedule'
@@ -157,7 +159,85 @@ const AcademicOS = (() => {
   }
 
   function saveLocal(obj) {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(obj)); } catch (_) {}
+    try {
+      const json = JSON.stringify(obj);
+      localStorage.setItem(STORAGE_KEY, json);
+      const ring = JSON.parse(localStorage.getItem(BACKUP_RING_KEY) || '[]');
+      if (!ring.length || ring[0].payload !== json) {
+        ring.unshift({ ts: Date.now(), payload: json });
+        if (ring.length > 5) ring.length = 5;
+        localStorage.setItem(BACKUP_RING_KEY, JSON.stringify(ring));
+      }
+    } catch (_) {}
+  }
+
+  function mergeAcademicStates(cloudRaw, localRaw) {
+    const cloud = normalizeState(cloudRaw);
+    const local = normalizeState(localRaw);
+    const merged = Object.assign({}, cloud);
+    const preferLocalMeta = (local._updatedAt || 0) > (cloud._updatedAt || 0);
+    merged.reminderTime = (preferLocalMeta ? local.reminderTime : cloud.reminderTime) || '11:30';
+    merged.activeSem = (preferLocalMeta ? local.activeSem : cloud.activeSem) || 1;
+    merged._updatedAt = Math.max(cloud._updatedAt || 0, local._updatedAt || 0);
+
+    for (let i = 1; i <= 6; i++) {
+      const k = `sem_${i}`;
+      const cs = cloud.semesters[k];
+      const ls = local.semesters[k];
+      const ms = Object.assign({}, cs);
+
+      if (preferLocalMeta) {
+        ms.startDate = ls.startDate || cs.startDate;
+        ms.endDate = ls.endDate || cs.endDate;
+        ms.trackingMode = ls.trackingMode || cs.trackingMode;
+      }
+
+      // Union configured subjects by id
+      const subjMap = new Map();
+      (cs.subjects || []).forEach(s => subjMap.set(s.id, s));
+      (ls.subjects || []).forEach(s => { if (!subjMap.has(s.id)) subjMap.set(s.id, s); });
+      ms.subjects = Array.from(subjMap.values());
+
+      // Preserve timetable slots (prefer whichever side has entries or newer timestamp)
+      const cTtHas = hasAnyWeeklyTimetable(cs);
+      const lTtHas = hasAnyWeeklyTimetable(ls);
+      ms.timetable = (lTtHas && (!cTtHas || preferLocalMeta)) ? ls.timetable : cs.timetable;
+
+      // Union exams & vacations by id
+      const examMap = new Map();
+      (cs.exams || []).forEach(e => examMap.set(e.id, e));
+      (ls.exams || []).forEach(e => {
+        if (!examMap.has(e.id) || preferLocalMeta) examMap.set(e.id, e);
+      });
+      ms.exams = Array.from(examMap.values()).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+      const vacMap = new Map();
+      (cs.vacations || []).forEach(v => vacMap.set(v.id, v));
+      (ls.vacations || []).forEach(v => { if (!vacMap.has(v.id)) vacMap.set(v.id, v); });
+      ms.vacations = Array.from(vacMap.values());
+
+      // Deep per-date merge of attendance records so offline + multi-device edits never drop dates
+      const recOut = Object.assign({}, cs.recordsByDate || {});
+      Object.entries(ls.recordsByDate || {}).forEach(([ds, lRec]) => {
+        const cRec = recOut[ds];
+        if (!cRec) {
+          recOut[ds] = lRec;
+        } else {
+          recOut[ds] = {
+            wholeDay: preferLocalMeta ? (lRec.wholeDay || cRec.wholeDay) : (cRec.wholeDay || lRec.wholeDay),
+            wholeDayNote: preferLocalMeta ? (lRec.wholeDayNote || cRec.wholeDayNote) : (cRec.wholeDayNote || lRec.wholeDayNote),
+            customSlots: (preferLocalMeta ? (lRec.customSlots || cRec.customSlots) : (cRec.customSlots || lRec.customSlots)),
+            slots: Object.assign({}, cRec.slots || {}, lRec.slots || {})
+          };
+          if (!recOut[ds].wholeDay) delete recOut[ds].wholeDay;
+          if (!recOut[ds].wholeDayNote) delete recOut[ds].wholeDayNote;
+          if (!recOut[ds].customSlots) delete recOut[ds].customSlots;
+        }
+      });
+      ms.recordsByDate = recOut;
+      merged.semesters[k] = ms;
+    }
+    return merged;
   }
 
   function normalizeState(raw) {
@@ -193,26 +273,30 @@ const AcademicOS = (() => {
       const res = await fetch(RTDB_URL, { cache: 'no-store' });
       if (!res.ok) return;
       const cloud = await res.json();
+      hasCloudHydrated = true;
       if (cloud && cloud.semesters) {
-        const normalized = normalizeState(cloud);
-        const cJson = JSON.stringify(normalized);
-        if (cJson !== lastCanonical && Date.now() - lastLocalSave > 2500) {
-          lastCanonical = cJson;
-          state = normalized;
+        const normalizedCloud = normalizeState(cloud);
+        const merged = (state && state._updatedAt) ? mergeAcademicStates(normalizedCloud, state) : normalizedCloud;
+        const mJson = JSON.stringify(merged);
+        if (mJson !== lastCanonical) {
+          lastCanonical = mJson;
+          state = merged;
           saveLocal(state);
           render();
-          if (Array.isArray(cloud.semesters)) pushCloud();
+          if (Array.isArray(cloud.semesters) || mJson !== JSON.stringify(normalizedCloud)) {
+            await pushCloudRaw(state);
+          }
         }
-      } else {
-        await pushCloud();
+      } else if (cloud === null && state) {
+        await pushCloudRaw(state);
       }
     } catch (_) {}
   }
 
-  async function pushCloud() {
-    saveLocal(state);
+  async function pushCloudRaw(targetState) {
+    saveLocal(targetState);
     lastLocalSave = Date.now();
-    lastCanonical = JSON.stringify(state);
+    lastCanonical = JSON.stringify(targetState);
     try {
       await fetch(RTDB_URL, {
         method: 'PUT',
@@ -220,6 +304,28 @@ const AcademicOS = (() => {
         body: lastCanonical
       });
     } catch (_) {}
+  }
+
+  async function pushCloud() {
+    state._updatedAt = Date.now();
+    saveLocal(state);
+    lastLocalSave = Date.now();
+    lastCanonical = JSON.stringify(state);
+    // If cloud hasn't hydrated yet on a fresh tab, fetch & merge first so we never clobber existing records
+    if (!hasCloudHydrated) {
+      try {
+        const res = await fetch(RTDB_URL, { cache: 'no-store' });
+        if (res.ok) {
+          const cloud = await res.json();
+          hasCloudHydrated = true;
+          if (cloud && cloud.semesters) {
+            state = mergeAcademicStates(cloud, state);
+            state._updatedAt = Date.now();
+          }
+        }
+      } catch (_) {}
+    }
+    await pushCloudRaw(state);
   }
 
   function getActiveSemNum() {

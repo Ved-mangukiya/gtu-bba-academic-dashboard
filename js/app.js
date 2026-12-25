@@ -385,6 +385,7 @@ const App = (() => {
 
   function resetAllPartsToZero() {
     if (!confirm('Reset all units across all subjects to 0 parts? This lets you start completely fresh and build parts as needed.')) return;
+    try { localStorage.setItem('gtu_bba_pre_reset_backup', JSON.stringify(data)); } catch (_) {}
     if (Array.isArray(data.subjects)) {
       data.subjects.forEach(s => {
         if (Array.isArray(s.units)) {
@@ -1226,6 +1227,7 @@ const App = (() => {
   }
 
   function resetToSyllabusDefaults() {
+    try { localStorage.setItem('gtu_bba_pre_reset_backup', JSON.stringify(data)); } catch (_) {}
     data = getDefaultData();
     persist(); render();
     toast('Reset to GTU BBA Sem 1 defaults');
