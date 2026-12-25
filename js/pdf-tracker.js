@@ -230,10 +230,10 @@ const PdfTracker = (() => {
 
     const pStatus = p.projectStatus || 'not_started';
     const statusLabels = {
-      'not_started': '⏳ To Do',
-      'in_progress': '🔨 In Progress',
-      'submitted': '✅ Submitted',
-      'viva_ready': '🎓 Viva Ready'
+      'not_started': 'To Do',
+      'in_progress': 'In Progress',
+      'submitted': 'Submitted',
+      'viva_ready': 'Viva Ready'
     };
 
     return `
@@ -241,10 +241,10 @@ const PdfTracker = (() => {
         <div class="part-main-row">
           <div class="part-left-group">
             <div class="part-check-group">
-              <button class="ck-btn ck-dl ${isDone ? 'checked' : ''}" onclick="App.toggleDl('${subId}','${uId}','${p.id}')" title="${isPractical ? (isDone ? 'Marked Completed / Saved' : 'Mark Task Completed') : (isDone ? 'Downloaded · Tap to unmark' : 'Mark as Downloaded')}" aria-label="Toggle Completion Status">
+              <button class="ck-btn ck-dl ${isDone ? 'checked' : ''}" onclick="App.toggleDl('${subId}','${uId}','${p.id}'); App.haptic && App.haptic(8);" title="${isPractical ? (isDone ? 'Marked Completed' : 'Mark Completed') : (isDone ? 'Saved' : 'Mark Saved')}" aria-label="Toggle Saved Status">
                 ${isDone ? SVG.check : ''}
               </button>
-              <button class="ck-btn ck-pr ${isPrinted ? 'checked' : ''}" onclick="App.togglePr('${subId}','${uId}','${p.id}')" title="${isPractical ? (isPrinted ? 'Hardcopy / Report Bound' : 'Mark Hardcopy / Printed') : (isPrinted ? 'Printed · Tap to unmark' : 'Mark as Printed')}" aria-label="Toggle Hardcopy Status">
+              <button class="ck-btn ck-pr ${isPrinted ? 'checked' : ''}" onclick="App.togglePr('${subId}','${uId}','${p.id}'); App.haptic && App.haptic(8);" title="${isPractical ? (isPrinted ? 'Hardcopy Ready' : 'Mark Hardcopy') : (isPrinted ? 'Printed' : 'Mark Printed')}" aria-label="Toggle Printed Status">
                 ${SVG.printer}
               </button>
             </div>
@@ -252,8 +252,8 @@ const PdfTracker = (() => {
             <div class="part-title-group">
               <span class="part-seq-badge ${isPractical ? 'seq-practical' : ''}">${isPractical ? 'Task ' + (p.number || 1) : 'P' + (p.number || 1)}</span>
               ${isPractical ? `
-                <button type="button" class="project-status-pill status-${pStatus}" onclick="PdfTracker.cycleProjectStatus('${subId}','${uId}','${p.id}')" title="Click to cycle status: To Do ➔ In Progress ➔ Submitted ➔ Viva Ready">
-                  ${statusLabels[pStatus] || '⏳ To Do'}
+                <button type="button" class="project-status-pill status-${pStatus}" onclick="PdfTracker.cycleProjectStatus('${subId}','${uId}','${p.id}')" title="Tap to cycle status">
+                  ${statusLabels[pStatus] || 'To Do'}
                 </button>
               ` : ''}
               <span class="part-name editable" contenteditable="true"
@@ -265,9 +265,9 @@ const PdfTracker = (() => {
 
           <div class="part-actions">
             ${!isAttached ? `
-              <button class="btn-attach-pill ${isPractical ? 'btn-attach-practical' : ''}" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="${isPractical ? 'Attach Google Doc, Drive submission, or report link' : 'Attach Google Drive PDF or notes'}">
+              <button class="btn-attach-pill ${isPractical ? 'btn-attach-practical' : ''}" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="${isPractical ? 'Attach submission link' : 'Attach PDF'}">
                 <span class="attach-pill-icon">${SVG.clip}</span>
-                <span>${isPractical ? 'Attach Submission' : 'Attach PDF'}</span>
+                <span>${isPractical ? 'Attach' : 'Attach PDF'}</span>
               </button>
             ` : ''}
             <button class="icon-btn-sm btn-danger-icon" onclick="App.deletePart('${subId}','${uId}','${p.id}')" title="Delete Part" aria-label="Delete Part">
@@ -278,24 +278,23 @@ const PdfTracker = (() => {
 
         ${isAttached ? `
           <div class="part-attachment-bar">
-            <div class="part-attachment-info" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="Click to edit attachment details">
+            <div class="part-attachment-info" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="Edit attachment details">
               <span class="attachment-file-icon">${SVG.fileDoc}</span>
               <div class="attachment-text-col">
-                <span class="attachment-filename">${esc(p.pdfFileName || (isPractical ? 'Project Report / Submission' : 'Study Notes PDF'))}</span>
-                ${p.pdfPageCount ? `<span class="attachment-pages-tag">${p.pdfPageCount} Pages</span>` : ''}
+                ${p.pdfPageCount ? `<span class="attachment-pages-tag">${p.pdfPageCount} Pages · PDF</span>` : `<span class="attachment-pages-tag">PDF Link Attached</span>`}
               </div>
             </div>
 
             <div class="part-attachment-actions">
               ${hasDrive ? `
-                <a href="${esc(p.pdfDriveUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-pdf ${isPractical ? 'btn-view-practical' : ''}" title="Open submission file in new tab" onclick="event.stopPropagation()">
+                <a href="${esc(p.pdfDriveUrl)}" target="_blank" rel="noopener noreferrer" class="btn-view-pdf ${isPractical ? 'btn-view-practical' : ''}" title="Open file in new tab" onclick="event.stopPropagation()">
                   <span class="btn-view-pdf-icon">${SVG.fileDoc}</span>
-                  <span>${isPractical ? 'Open Work' : 'View PDF'}</span>
+                  <span>${isPractical ? 'Open Work' : 'Open PDF'}</span>
                   <span class="btn-view-pdf-ext">${SVG.externalLink}</span>
                 </a>
               ` : ''}
-              <button class="btn-edit-pdf-inline" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="Edit attachment link or details">
-                ✏️ Edit
+              <button class="btn-edit-pdf-inline" onclick="PdfTracker.openAttachModal('${subId}','${uId}','${p.id}')" title="Edit attachment link">
+                Edit
               </button>
             </div>
           </div>
@@ -315,7 +314,7 @@ const PdfTracker = (() => {
     let badgeTitle = partsCount === 0 ? `Unit has no parts created yet` : `${dlCount} downloaded · ${prCount} printed of ${partsCount} total parts`;
 
     if (isPractical) {
-      badgeText = partsCount === 0 ? `🛠️ Practical` : `🛠️ ${dlCount}/${partsCount} Done`;
+      badgeText = partsCount === 0 ? `Practical` : `Practical · ${dlCount}/${partsCount}`;
       badgeTitle = `Practical & Project Unit (${s.credits === 4 ? '50' : '20'} Practical Marks). Evaluated via projects, reports, and viva.`;
     }
 
@@ -326,12 +325,12 @@ const PdfTracker = (() => {
       <div class="unit-card ${isUnitOpen ? 'open' : ''} ${isPractical ? 'unit-card-practical' : ''}" data-unit-id="${u.id}">
         <div class="unit-head" onclick="App.toggleUnit('${subId}','${u.id}')">
           <div class="unit-title-wrap">
-            <span class="unit-num-tag ${isPractical ? 'num-tag-practical' : ''}">${isPractical ? 'Unit ' + (u.number || 1) + ' · Practical' : 'Unit ' + (u.number || 1)}</span>
+            <span class="unit-num-tag ${isPractical ? 'num-tag-practical' : ''}">Unit ${u.number || 1}</span>
             <span class="unit-title-text">${App.esc(u.name)}</span>
           </div>
           <div class="unit-actions" onclick="event.stopPropagation()">
             <span class="unit-badge ${isPractical ? 'unit-badge-practical' : (partsCount === 0 ? 'unit-badge-zero' : '')}" title="${badgeTitle}">${badgeText}</span>
-            <button class="btn btn-unit-add btn-xs ${isPractical ? 'btn-unit-add-practical' : ''}" onclick="App.addPart('${subId}','${u.id}')" title="${isPractical ? 'Add Practical Task / Submission' : 'Add Part to Unit'}">
+            <button class="btn btn-unit-add btn-xs ${isPractical ? 'btn-unit-add-practical' : ''}" onclick="App.addPart('${subId}','${u.id}')" title="${isPractical ? 'Add Practical Task' : 'Add Part'}">
               ${SVG.plus} ${isPractical ? 'Task' : 'Part'}
             </button>
             <span class="unit-chevron">
@@ -344,17 +343,16 @@ const PdfTracker = (() => {
             ${isPractical ? `
               <div class="practical-unit-banner">
                 <div class="practical-banner-top">
-                  <span class="practical-banner-icon">🛠️</span>
                   <div class="practical-banner-text">
-                    <strong class="practical-banner-title">Practical Project & Submission Unit</strong>
+                    <strong class="practical-banner-title">Practical Project &amp; Submission Unit</strong>
                     <p class="practical-banner-desc">
-                      Faculty typically does not provide textbook theory notes for this unit. Evaluation is based on your <strong>Project Report, Field Visit, Case Studies, and Viva</strong> (Accounts for <strong>${s.credits === 4 ? '50 Marks' : '20 Marks'}</strong> in your GTU Practical component). Track your project tasks, reports, slides, and submission links below!
+                      Evaluated via Project Report, Field Visit, Case Studies &amp; Viva (<strong>${s.credits === 4 ? '50 Marks' : '20 Marks'}</strong> GTU Practical component).
                     </p>
                   </div>
                 </div>
                 ${presets.length ? `
                   <div class="practical-presets-bar">
-                    <span class="practical-presets-label">⚡ Quick Presets:</span>
+                    <span class="practical-presets-label">Quick Presets:</span>
                     <div class="practical-presets-chips">
                       ${presets.map(task => `
                         <button type="button" class="preset-task-chip" onclick="PdfTracker.addPracticalPreset('${subId}','${u.id}','${App.esc(task)}')">
@@ -378,20 +376,12 @@ const PdfTracker = (() => {
                   </svg>
                 </div>
                 <div class="unit-empty-copy">
-                  <span class="unit-empty-title">${isPractical ? 'No Practical Tasks / Submissions Added Yet' : `0 PDF parts exist for Unit ${u.number || 1}`}</span>
-                  <span class="unit-empty-sub">${isPractical ? 'Tap below or pick a preset above to log your project report, field visit, or presentation deck.' : 'When faculty sends study notes for this unit, tap below to create Part 1.'}</span>
+                  <span class="unit-empty-title">${isPractical ? 'No Practical Tasks Added Yet' : `0 PDF parts in Unit ${u.number || 1}`}</span>
+                  <span class="unit-empty-sub">${isPractical ? 'Tap "+ Task" above or pick a quick preset.' : 'Tap "+ Part" above when study notes arrive.'}</span>
                 </div>
-                <button class="btn-create-first-part ${isPractical ? 'btn-create-practical' : ''}" onclick="App.addPart('${subId}','${u.id}')">
-                  ${SVG.plus} <span>${isPractical ? 'Add First Practical Task' : 'Add Part 1'}</span>
-                </button>
               </div>
             ` : `
               ${parts.map(p => renderPart(subId, u.id, p, ci, u, s)).join('')}
-              <div class="unit-add-bottom-row">
-                <button class="btn-add-more-parts ${isPractical ? 'btn-add-more-practical' : ''}" onclick="App.addPart('${subId}','${u.id}')">
-                  ${SVG.plus} <span>${isPractical ? 'Add Another Practical Task' : `Add Part ${partsCount + 1}`}</span>
-                </button>
-              </div>
             `}
           </div>
         </div>

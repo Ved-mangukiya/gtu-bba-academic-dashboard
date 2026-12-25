@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gtu-bba-os-v2';
+const CACHE_NAME = 'gtu-bba-os-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './css/variables.css',
   './css/pdf-tracker.css',
   './css/attendance.css',
+  './css/native-overhaul.css',
   './js/data.js',
   './js/cloud.js',
   './js/pdf-meta.js',

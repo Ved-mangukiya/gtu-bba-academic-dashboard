@@ -34,6 +34,8 @@ const GtuCalculator = (() => {
   ];
 
   let sem1Inputs = {};
+  let _undoSnapshot = null;
+  let _undoTimer = null;
 
   function initSem1Inputs() {
     sem1Inputs = {};
@@ -44,6 +46,42 @@ const GtuCalculator = (() => {
         ese: null        // 0 - 70 or 0 - 50
       };
     });
+  }
+
+  function syncFromMarks(silent = false) {
+    try {
+      const appData = window.App && typeof window.App.getData === 'function' ? window.App.getData() : null;
+      const subs = (appData && Array.isArray(appData.subjects)) ? appData.subjects : [];
+      let syncedCount = 0;
+      SEM1_SUBJECT_TEMPLATES.forEach(tmpl => {
+        const match = subs.find(s => (s.code || '').toUpperCase() === tmpl.code);
+        if (match && match.marks) {
+          const m = match.marks;
+          let rawExam = (typeof m.internalMidRaw === 'number' && !isNaN(m.internalMidRaw)) ? m.internalMidRaw : null;
+          if (rawExam === null && typeof m.internalMid === 'number' && !isNaN(m.internalMid)) {
+            rawExam = Math.round((m.internalMid / 0.75) * 10) / 10;
+          } else if (rawExam === null && typeof m.internalLumpsum === 'number' && !isNaN(m.internalLumpsum)) {
+            rawExam = Math.round((m.internalLumpsum / 0.75) * 10) / 10;
+          }
+          const practical = (typeof m.practical === 'number' && !isNaN(m.practical)) ? m.practical : null;
+          const ese = (typeof m.ese === 'number' && !isNaN(m.ese)) ? m.ese : null;
+          sem1Inputs[tmpl.id] = { examRaw: rawExam, practical, ese };
+          if (rawExam !== null || practical !== null || ese !== null) syncedCount++;
+        }
+      });
+      if (!silent) {
+        renderCalculatorView();
+        App.toast(syncedCount ? `Synced ${syncedCount} subject(s) from Marks` : 'No declared marks to sync yet');
+      }
+    } catch (_) {}
+  }
+
+  function init() {
+    if (Object.keys(sem1Inputs).length === 0) {
+      initSem1Inputs();
+      syncFromMarks(true);
+    }
+    renderCalculatorView();
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -92,13 +130,6 @@ const GtuCalculator = (() => {
   // ─────────────────────────────────────────────────────────────
   // CONTROLLER INITIALIZATION & TAB SWITCHING
   // ─────────────────────────────────────────────────────────────
-  function init() {
-    if (Object.keys(sem1Inputs).length === 0) {
-      initSem1Inputs();
-    }
-    renderCalculatorView();
-  }
-
   function setCalcMode(mode) {
     activeCalcMode = mode;
     renderCalculatorView();
@@ -214,28 +245,41 @@ const GtuCalculator = (() => {
 
     let resultClass = 'Pending Evaluation';
     if (failCount > 0) {
-      resultClass = '⚠️ Remedial / Backlog';
+      resultClass = 'Remedial / Backlog';
     } else if (spi >= 8.5) {
-      resultClass = '🌟 Outstanding (Distinction)';
+      resultClass = 'Outstanding (Distinction)';
     } else if (spi >= 7.5) {
-      resultClass = '🎯 First Class with Distinction';
+      resultClass = 'First Class with Distinction';
     } else if (spi >= 6.5) {
-      resultClass = '📈 First Class';
+      resultClass = 'First Class';
     } else if (spi >= 5.5) {
-      resultClass = '📊 Higher Second Class';
+      resultClass = 'Higher Second Class';
     } else if (spi >= 4.0) {
       resultClass = 'Pass Class';
     }
 
+    const displaySpi = (allDeclaredCount === 0 && declaredSubs > 0) ? pacingSpi : spi;
+    const displayGtuPct = displaySpi >= 5.0 ? Math.round((displaySpi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
+
     return {
-      totalScore, totalMax, overallPct, spi, pacingSpi, gtuEquivPct, resultClass,
+      totalScore, totalMax, overallPct, spi, pacingSpi, displaySpi, displayGtuPct, gtuEquivPct, resultClass,
       failCount, declaredSubs, allDeclaredCount, totalSubs: SEM1_SUBJECT_TEMPLATES.length,
       gradeCounts
     };
   }
 
+  function getStickyBarText(stats) {
+    return {
+      spiText: stats.displaySpi.toFixed(2),
+      gtuText: `${stats.displayGtuPct.toFixed(1)}% GTU`,
+      marksText: `${stats.totalScore} / ${stats.totalMax}`,
+      label: stats.allDeclaredCount < stats.totalSubs && stats.declaredSubs > 0 ? 'Pacing SPI' : 'Sem 1 SPI'
+    };
+  }
+
   function renderSem1Mode(container) {
     const stats = getSem1OverallStats();
+    const sticky = getStickyBarText(stats);
 
     let subjectsHtml = '';
     SEM1_SUBJECT_TEMPLATES.forEach(s => {
@@ -247,16 +291,16 @@ const GtuCalculator = (() => {
       const eseVal = (row.ese !== null && row.ese !== undefined) ? row.ese : '';
 
       subjectsHtml += `
-        <div class="calc-sub-card ${res.hasAnyFailed ? 'calc-card-failed' : ''}">
+        <div class="calc-sub-card ${res.hasAnyFailed ? 'calc-card-failed' : ''}" data-calc-sub="${s.id}">
           <div class="calc-sub-head">
             <div class="calc-sub-title-wrap">
               <span class="calc-sub-code">${s.code}</span>
               <span class="calc-sub-name">${s.name}</span>
-              <span class="calc-credit-pill">${s.credits} Credits</span>
+              <span class="calc-credit-pill">${s.credits} Cr</span>
             </div>
             <div class="calc-sub-badge-wrap">
-              <span class="calc-grade-badge grade-${res.grade === '--' ? 'pending' : res.grade}">
-                ${res.grade} ${res.gp ? `(${res.gp} GP)` : ''}
+              <span class="calc-grade-badge grade-${res.grade === '--' ? 'pending' : res.grade}" data-calc-grade="${s.id}">
+                ${res.grade}${res.gp ? ` · ${res.gp}` : ''}
               </span>
             </div>
           </div>
@@ -265,21 +309,19 @@ const GtuCalculator = (() => {
             <!-- College Exam Input (0-40) -->
             <div class="calc-field-col">
               <label class="calc-field-label">
-                <span>College Exam</span>
-                <span class="calc-max-hint">/ 40</span>
+                <span>Mid /40</span>
               </label>
               <div class="calc-input-wrap">
-                <input type="number" class="calc-num-input ${res.isIntFailed ? 'input-error' : ''}"
+                <input type="number" inputmode="decimal" class="calc-num-input ${res.isIntFailed ? 'input-error' : ''}"
                        min="0" max="40" step="0.5" placeholder="0–40"
+                       data-calc-input="${s.id}:examRaw"
                        value="${rawMidVal}"
                        oninput="GtuCalculator.onSem1Input('${s.id}', 'examRaw', this.value)" />
               </div>
-              <div class="calc-sub-hint">
+              <div class="calc-sub-hint" data-calc-hint="${s.id}:examRaw">
                 ${res.hasExam
-                  ? `<span class="calc-conv-tag ${res.isIntFailed ? 'tag-failed' : 'tag-passed'}">
-                      ⚡ <strong>${res.scaledInt}/30</strong> GTU (×0.75)
-                    </span>`
-                  : `<span class="calc-conv-tag">Scales: 40 ➔ 30 (Min 15)</span>`
+                  ? `<span class="calc-conv-tag ${res.isIntFailed ? 'tag-failed' : 'tag-passed'}">-> ${res.scaledInt}/30</span>`
+                  : `<span class="calc-conv-tag">-> /30 · Min 15</span>`
                 }
               </div>
             </div>
@@ -287,45 +329,44 @@ const GtuCalculator = (() => {
             <!-- College Practical Input -->
             <div class="calc-field-col">
               <label class="calc-field-label">
-                <span>Practical</span>
-                <span class="calc-max-hint">/ ${s.maxPrac}</span>
+                <span>Prac /${s.maxPrac}</span>
               </label>
               <div class="calc-input-wrap">
-                <input type="number" class="calc-num-input ${res.isPracFailed ? 'input-error' : ''}"
+                <input type="number" inputmode="decimal" class="calc-num-input ${res.isPracFailed ? 'input-error' : ''}"
                        min="0" max="${s.maxPrac}" step="0.5" placeholder="0–${s.maxPrac}"
+                       data-calc-input="${s.id}:practical"
                        value="${pracVal}"
                        oninput="GtuCalculator.onSem1Input('${s.id}', 'practical', this.value)" />
               </div>
-              <div class="calc-sub-hint">
-                <span class="calc-conv-tag ${res.isPracFailed ? 'tag-failed' : ''}">Min ${res.minPractical} to pass</span>
+              <div class="calc-sub-hint" data-calc-hint="${s.id}:practical">
+                <span class="calc-conv-tag ${res.isPracFailed ? 'tag-failed' : ''}">Min ${res.minPractical}</span>
               </div>
             </div>
 
             <!-- ESE University Exam Input -->
             <div class="calc-field-col">
               <label class="calc-field-label">
-                <span>GTU Exam (ESE)</span>
-                <span class="calc-max-hint">/ ${s.maxEse}</span>
+                <span>ESE /${s.maxEse}</span>
               </label>
               <div class="calc-input-wrap">
-                <input type="number" class="calc-num-input ${res.isEseFailed ? 'input-error' : ''}"
+                <input type="number" inputmode="decimal" class="calc-num-input ${res.isEseFailed ? 'input-error' : ''}"
                        min="0" max="${s.maxEse}" step="0.5" placeholder="0–${s.maxEse}"
+                       data-calc-input="${s.id}:ese"
                        value="${eseVal}"
                        oninput="GtuCalculator.onSem1Input('${s.id}', 'ese', this.value)" />
               </div>
-              <div class="calc-sub-hint">
-                <span class="calc-conv-tag ${res.isEseFailed ? 'tag-failed' : ''}">Min ${res.minEse} to pass</span>
+              <div class="calc-sub-hint" data-calc-hint="${s.id}:ese">
+                <span class="calc-conv-tag ${res.isEseFailed ? 'tag-failed' : ''}">Min ${res.minEse}</span>
               </div>
             </div>
           </div>
 
           <div class="calc-sub-foot">
-            <div class="calc-score-display">
-              Total: <strong>${res.totalScore} / ${s.maxTotal}</strong>
-              <span class="calc-pct-tag">(${res.pct.toFixed(1)}%)</span>
+            <div class="calc-score-display tabular-nums" data-calc-total="${s.id}">
+              Total: <strong>${res.totalScore} / ${s.maxTotal}</strong> (${res.pct.toFixed(1)}%)
             </div>
-            <div class="calc-cp-display">
-              Credit Points: <strong>${s.credits}c × ${res.gp} = ${res.creditPoints} pts</strong>
+            <div class="calc-cp-display tabular-nums" data-calc-cp="${s.id}">
+              <strong>${res.creditPoints} pts</strong>
             </div>
           </div>
         </div>
@@ -333,60 +374,45 @@ const GtuCalculator = (() => {
     });
 
     container.innerHTML = `
-      <!-- RESULT HERO SUMMARY CARD -->
+      <!-- STICKY LIVE SPI BAR -->
+      <div class="calc-sticky-spi" id="calcStickySpi">
+        <div class="sticky-spi-left">
+          <span class="sticky-spi-lbl" id="stickySpiLabel">${sticky.label}</span>
+          <strong class="sticky-spi-val tabular-nums" id="stickySpiVal">${sticky.spiText}</strong>
+        </div>
+        <div class="sticky-spi-mid tabular-nums" id="stickyGtuPct">${sticky.gtuText}</div>
+        <div class="sticky-spi-right tabular-nums" id="stickyMarksVal">${sticky.marksText}</div>
+      </div>
+
+      <!-- ACTION ROW & QUICK PRESETS -->
       <section class="calc-hero-summary">
         <div class="calc-hero-top">
-          <div>
-            <span class="calc-hero-badge">🎓 SSASIT GTU BBA Sem 1</span>
-            <h2 class="calc-hero-h2">Calculated SPI / SGPA</h2>
-            <p class="calc-hero-sub">Pinpoint 20-Credit Formula with 40 ➔ 30 Internal Scaling</p>
-          </div>
-          <div class="calc-hero-actions">
-            <button type="button" class="btn btn-accent btn-sm" onclick="GtuCalculator.copyWhatsAppReport()" title="Copy clean formatted report to share on WhatsApp">
-              📋 Copy WhatsApp Report
+          <div class="calc-hero-actions" style="width:100%;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;">
+            <button type="button" class="btn btn-accent btn-sm" onclick="GtuCalculator.syncFromMarks()">
+              Sync from Marks
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="GtuCalculator.resetSem1()" title="Reset all marks to 0">
-              🔄 Clear
-            </button>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="btn btn-ghost btn-sm" onclick="GtuCalculator.copyWhatsAppReport()">
+                Share Report
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="GtuCalculator.resetSem1()">
+                Clear
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="calc-stat-cards-grid">
-          <div class="calc-stat-card card-hero-spi">
-            <span class="calc-stat-lbl">Official Semester SPI</span>
-            <span class="calc-stat-val" id="calcSpiVal">${stats.spi.toFixed(2)}</span>
-            <span class="calc-stat-sub">${stats.resultClass}</span>
-          </div>
-
-          <div class="calc-stat-card card-hero-marks">
-            <span class="calc-stat-lbl">Total Marks Secured</span>
-            <span class="calc-stat-val">${stats.totalScore} / ${stats.totalMax}</span>
-            <span class="calc-stat-sub">Raw: ${stats.overallPct.toFixed(1)}% Marks</span>
-          </div>
-
-          <div class="calc-stat-card card-hero-gtu">
-            <span class="calc-stat-lbl">GTU Equivalent %</span>
-            <span class="calc-stat-val">${stats.gtuEquivPct.toFixed(1)}%</span>
-            <span class="calc-stat-sub">(SPI - 0.5) × 10 Formula</span>
-          </div>
-        </div>
-
-        <!-- QUICK PRESETS ROW -->
         <div class="calc-presets-bar">
-          <span class="calc-preset-lbl">Quick Presets:</span>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('aa')">🌟 10.0 SPI (All AA)</button>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('ab')">🎯 8.5 SPI (Distinction)</button>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('bb')">📈 7.5 SPI (First Class)</button>
-          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('min_pass')">⚠️ 4.0 SPI (Min Pass)</button>
+          <span class="calc-preset-lbl">Presets:</span>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('aa')">10.0 SPI (AA)</button>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('ab')">8.5 SPI (AB)</button>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('bb')">7.5 SPI (BB)</button>
+          <button type="button" class="calc-preset-chip" onclick="GtuCalculator.applySem1Preset('min_pass')">4.0 Min Pass</button>
         </div>
       </section>
 
       <!-- SUBJECT INPUT LIST -->
       <section class="calc-subjects-section">
-        <div class="calc-section-header">
-          <h3 class="calc-h3">Sem 1 Subjects & Marks Breakdown</h3>
-          <span class="calc-sub-note">Enter any component — calculation updates instantly</span>
-        </div>
         <div class="calc-cards-list">
           ${subjectsHtml}
         </div>
@@ -394,21 +420,101 @@ const GtuCalculator = (() => {
     `;
   }
 
+  function updateSem1LiveDom(subId) {
+    const tmpl = SEM1_SUBJECT_TEMPLATES.find(x => x.id === subId);
+    if (tmpl) {
+      const row = sem1Inputs[subId] || {};
+      const res = calculateSem1Row(tmpl, row);
+      const card = document.querySelector(`.calc-sub-card[data-calc-sub="${subId}"]`);
+      if (card) card.classList.toggle('calc-card-failed', res.hasAnyFailed);
+
+      const gradeEl = document.querySelector(`[data-calc-grade="${subId}"]`);
+      if (gradeEl) {
+        gradeEl.className = `calc-grade-badge grade-${res.grade === '--' ? 'pending' : res.grade}`;
+        gradeEl.textContent = `${res.grade}${res.gp ? ` · ${res.gp}` : ''}`;
+      }
+      const hintExam = document.querySelector(`[data-calc-hint="${subId}:examRaw"]`);
+      if (hintExam) {
+        hintExam.innerHTML = res.hasExam
+          ? `<span class="calc-conv-tag ${res.isIntFailed ? 'tag-failed' : 'tag-passed'}">-> ${res.scaledInt}/30</span>`
+          : `<span class="calc-conv-tag">-> /30 · Min 15</span>`;
+      }
+      const inpExam = document.querySelector(`[data-calc-input="${subId}:examRaw"]`);
+      if (inpExam) inpExam.classList.toggle('input-error', res.isIntFailed);
+      const inpPrac = document.querySelector(`[data-calc-input="${subId}:practical"]`);
+      if (inpPrac) inpPrac.classList.toggle('input-error', res.isPracFailed);
+      const inpEse = document.querySelector(`[data-calc-input="${subId}:ese"]`);
+      if (inpEse) inpEse.classList.toggle('input-error', res.isEseFailed);
+
+      const totalEl = document.querySelector(`[data-calc-total="${subId}"]`);
+      if (totalEl) totalEl.innerHTML = `Total: <strong>${res.totalScore} / ${tmpl.maxTotal}</strong> (${res.pct.toFixed(1)}%)`;
+      const cpEl = document.querySelector(`[data-calc-cp="${subId}"]`);
+      if (cpEl) cpEl.innerHTML = `<strong>${res.creditPoints} pts</strong>`;
+    }
+
+    const stats = getSem1OverallStats();
+    const sticky = getStickyBarText(stats);
+    const lblEl = document.getElementById('stickySpiLabel');
+    const valEl = document.getElementById('stickySpiVal');
+    const gtuEl = document.getElementById('stickyGtuPct');
+    const mrkEl = document.getElementById('stickyMarksVal');
+    if (lblEl) lblEl.textContent = sticky.label;
+    if (valEl) valEl.textContent = sticky.spiText;
+    if (gtuEl) gtuEl.textContent = sticky.gtuText;
+    if (mrkEl) mrkEl.textContent = sticky.marksText;
+  }
+
   function onSem1Input(subId, field, val) {
     if (!sem1Inputs[subId]) sem1Inputs[subId] = {};
+    const tmpl = SEM1_SUBJECT_TEMPLATES.find(x => x.id === subId);
+    const maxMap = { examRaw: 40, practical: tmpl ? tmpl.maxPrac : 50, ese: tmpl ? tmpl.maxEse : 70 };
+    const maxLimit = maxMap[field] || 100;
+
     if (val === '' || val === null || val === undefined) {
       sem1Inputs[subId][field] = null;
     } else {
-      const num = parseFloat(val);
-      sem1Inputs[subId][field] = isNaN(num) ? null : Math.max(0, num);
+      let num = parseFloat(val);
+      if (isNaN(num)) {
+        sem1Inputs[subId][field] = null;
+      } else {
+        num = Math.max(0, Math.min(maxLimit, num));
+        sem1Inputs[subId][field] = num;
+        const inp = document.querySelector(`[data-calc-input="${subId}:${field}"]`);
+        if (inp && parseFloat(inp.value) > maxLimit) inp.value = num;
+      }
     }
-    renderCalculatorView();
+    updateSem1LiveDom(subId);
+  }
+
+  function showUndoSnackbar() {
+    const prev = document.getElementById('calcUndoSnackbar');
+    if (prev) prev.remove();
+    const bar = document.createElement('div');
+    bar.id = 'calcUndoSnackbar';
+    bar.className = 'undo-snackbar';
+    bar.innerHTML = `<span>Calculator marks cleared</span><button type="button" id="calcUndoBtn">UNDO</button>`;
+    document.body.appendChild(bar);
+    const btn = document.getElementById('calcUndoBtn');
+    if (btn) {
+      btn.onclick = () => {
+        if (_undoSnapshot) {
+          sem1Inputs = JSON.parse(JSON.stringify(_undoSnapshot));
+          _undoSnapshot = null;
+          renderCalculatorView();
+          App.toast('Calculator marks restored');
+        }
+        bar.remove();
+      };
+    }
+    if (_undoTimer) clearTimeout(_undoTimer);
+    _undoTimer = setTimeout(() => { if (bar.parentNode) bar.remove(); }, 5000);
   }
 
   function resetSem1() {
+    _undoSnapshot = JSON.parse(JSON.stringify(sem1Inputs));
     initSem1Inputs();
     renderCalculatorView();
-    App.toast('Reset calculator marks');
+    showUndoSnackbar();
   }
 
   function applySem1Preset(presetKey) {
@@ -459,18 +565,17 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
 ⚡ *Official College Policy:* 40 Marks Internal Exam converted directly to 30 Marks GTU Internal.
 🌐 *Generated via SSASIT GTU BBA Academic Portal*`;
 
-    navigator.clipboard.writeText(text).then(() => {
-      App.toast('📋 WhatsApp Report copied to clipboard!');
-    }).catch(() => {
-      // Fallback
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      App.toast('📋 Report copied to clipboard!');
-    });
+    if (navigator.share) {
+      navigator.share({ title: 'GTU BBA Sem 1 Result Report', text }).catch(() => {
+        navigator.clipboard?.writeText(text).then(() => App.toast('Report copied to clipboard'));
+      });
+    } else if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).then(() => {
+        App.toast('Report copied to clipboard');
+      }).catch(() => {
+        App.toast('Report ready');
+      });
+    }
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -524,19 +629,19 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     const spi = totalCredits ? Math.round((weightedGp / totalCredits) * 100) / 100 : 0;
     const gtuPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : 0;
 
-    let statusText = hasFail ? '⚠️ Remedial (FF Grade)' : (spi >= 8.5 ? '🌟 Outstanding' : (spi >= 7.5 ? '🎯 Distinction' : (spi >= 6.5 ? 'First Class' : 'Pass')));
+    let statusText = hasFail ? 'Remedial (FF)' : (spi >= 8.5 ? 'Outstanding' : (spi >= 7.5 ? 'Distinction' : (spi >= 6.5 ? 'First Class' : 'Pass')));
 
     container.innerHTML = `
       <section class="calc-hero-summary">
         <div class="calc-hero-top">
           <div>
-            <span class="calc-hero-badge">🌐 Universal GTU Calculator</span>
-            <h2 class="calc-hero-h2">Custom Semester SPI / SGPA</h2>
-            <p class="calc-hero-sub">Add any subjects with custom credits to calculate weighted SPI for any semester or branch</p>
+            <span class="calc-hero-badge">Universal GTU Calculator</span>
+            <h2 class="calc-hero-h2">Custom SPI / SGPA</h2>
+            <p class="calc-hero-sub">Add subjects with custom credits &amp; grades</p>
           </div>
           <div class="calc-hero-actions">
             <button type="button" class="btn btn-accent btn-sm" onclick="GtuCalculator.addCustomSub()">
-              ➕ Add Subject
+              + Add Subject
             </button>
           </div>
         </div>
@@ -663,22 +768,22 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
 
     let targetAdviceHtml = '';
     if (remainingCredits <= 0) {
-      targetAdviceHtml = `🎉 All 6 semesters completed! Final CGPA is <strong>${cgpa.toFixed(2)}</strong>.`;
+      targetAdviceHtml = `All 6 semesters completed. Final CGPA is <strong>${cgpa.toFixed(2)}</strong>.`;
     } else if (reqFutureSpi > 10.0) {
-      targetAdviceHtml = `⚠️ <strong>High Target:</strong> Even with a perfect 10.00 SPI in all remaining ${remainingCredits} credits, maximum achievable CGPA is <strong>${((completedPoints + remainingCredits * 10) / totalPlannedCredits).toFixed(2)}</strong>.`;
+      targetAdviceHtml = `<strong>High Target:</strong> Even with 10.00 SPI in remaining ${remainingCredits} credits, max CGPA is <strong>${((completedPoints + remainingCredits * 10) / totalPlannedCredits).toFixed(2)}</strong>.`;
     } else if (reqFutureSpi <= 4.0) {
-      targetAdviceHtml = `🟢 <strong>Comfortable:</strong> You only need minimum passing SPI (<strong>${Math.max(4.0, reqFutureSpi).toFixed(2)}</strong>) in remaining semesters to achieve ${targetCgpaGoal.toFixed(2)} CGPA!`;
+      targetAdviceHtml = `<strong>Comfortable:</strong> Minimum passing SPI (<strong>${Math.max(4.0, reqFutureSpi).toFixed(2)}</strong>) in remaining semesters keeps ${targetCgpaGoal.toFixed(2)} CGPA.`;
     } else {
-      targetAdviceHtml = `🎯 To achieve your target of <strong>${targetCgpaGoal.toFixed(2)} CGPA</strong>, score an average of <strong>${reqFutureSpi.toFixed(2)} SPI</strong> across the remaining ${remainingCredits} credits (${(remainingCredits / 20).toFixed(0)} semesters).`;
+      targetAdviceHtml = `To hit <strong>${targetCgpaGoal.toFixed(2)} CGPA</strong>, average <strong>${reqFutureSpi.toFixed(2)} SPI</strong> over the remaining ${remainingCredits} credits (${(remainingCredits / 20).toFixed(0)} semesters).`;
     }
 
     container.innerHTML = `
       <section class="calc-hero-summary">
         <div class="calc-hero-top">
           <div>
-            <span class="calc-hero-badge">📊 Multi-Semester Tracker</span>
-            <h2 class="calc-hero-h2">Cumulative CGPA & Target Planner</h2>
-            <p class="calc-hero-sub">Enter SPI secured in each completed semester to calculate cumulative CGPA and plan future SPI goals</p>
+            <span class="calc-hero-badge">Multi-Semester Tracker</span>
+            <h2 class="calc-hero-h2">CGPA &amp; Target Planner</h2>
+            <p class="calc-hero-sub">Track cumulative SPI across Semesters 1–6</p>
           </div>
         </div>
 
@@ -705,7 +810,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
         <!-- TARGET PLANNER CARD -->
         <div class="cgpa-target-planner-box">
           <div class="target-planner-head">
-            <label for="cgpaGoalInput">🎯 Set Your Target Final CGPA Goal:</label>
+            <label for="cgpaGoalInput">Target Final CGPA Goal:</label>
             <div class="target-goal-stepper">
               <input type="number" id="cgpaGoalInput" min="5" max="10" step="0.1" value="${targetCgpaGoal.toFixed(1)}"
                      oninput="GtuCalculator.onTargetGoalChange(this.value)" />
@@ -761,6 +866,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
   return {
     init,
     setCalcMode,
+    syncFromMarks,
     onSem1Input,
     resetSem1,
     applySem1Preset,

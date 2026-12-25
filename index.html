@@ -6,12 +6,33 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description"
     content="GTU BBA Academic Dashboard — Minimal, high-performance study material and marks manager for GTU BBA students." />
-  <meta name="theme-color" content="#FAF9F6" />
+  <meta name="theme-color" content="#F7F5F2" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="GTU BBA" />
   <title>GTU BBA · Academic Dashboard</title>
+  <script>
+    (function () {
+      try {
+        var pref = localStorage.getItem('gtu_theme_pref') || 'system';
+        if (pref === 'system') {
+          var raw = localStorage.getItem('gtu_bba_data_v3');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.settings && (parsed.settings.theme === 'dark' || parsed.settings.theme === 'light')) {
+              pref = parsed.settings.theme;
+            }
+          }
+        }
+        var dark = pref === 'dark' || (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var resolved = dark ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', resolved);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#0B0D10' : '#F7F5F2');
+      } catch (_) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;600&family=Space+Grotesk:wght@600;700&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -19,6 +40,7 @@
   <link rel="stylesheet" href="css/pdf-tracker.css" />
   <link rel="stylesheet" href="css/attendance.css" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="css/native-overhaul.css" />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" href="faviconBBA_PDF.png" />
 </head>
@@ -26,53 +48,53 @@
 <body>
   <div class="app" id="app">
 
-    <!-- TOP APP BAR & HEADER -->
+    <!-- COMPACT NATIVE TOP APP BAR -->
     <header class="header">
       <div class="top-app-bar">
         <div class="brand-group">
-          <img src="faviconBBA_PDF.png" alt="GTU BBA" class="header-logo" width="30" height="30" />
+          <img src="faviconBBA_PDF.png" alt="GTU BBA" class="header-logo" width="32" height="32" />
           <div class="brand-info">
-            <span class="brand-title">GTU BBA</span>
-            <span class="brand-sub">Academic Hub</span>
+            <h1 class="brand-title" id="headerAppTitle">Materials</h1>
+            <button type="button" class="brand-sem-chip" id="headerSemChip" onclick="App.openSemQuickPicker()" title="Switch active semester">
+              <span id="headerSemChipText">Sem 1 · GTU 076</span>
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <span id="headerAppSub" style="display:none">Semester 1 • SSASIT (GTU 076)</span>
           </div>
         </div>
 
         <div class="top-actions">
-          <span class="cloud-badge syncing" id="cloudBadge" title="Cloud Database Sync Status">
+          <span class="cloud-badge syncing" id="cloudBadge" title="Cloud Sync Status" role="status">
             <span class="cloud-dot"></span>
             <span class="cloud-text">Connecting...</span>
           </span>
-          <button class="icon-btn" id="themeToggleBtn" onclick="App.toggleTheme()" title="Toggle Dark/Light Theme" aria-label="Toggle Dark/Light Theme">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          </button>
-          <button class="icon-btn" onclick="App.openSettingsModal()" title="Settings & Degree Suite" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <button class="icon-btn" id="themeToggleBtn" onclick="App.toggleTheme()" title="Toggle Theme" aria-label="Toggle Light/Dark Theme">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
           </button>
         </div>
       </div>
 
-      <div class="header-titles">
-        <h1 class="header-title" id="headerAppTitle">Academic Dashboard</h1>
-        <p class="header-sub" id="headerAppSub">Semester 1 • 2026–27</p>
-      </div>
-
-      <!-- MAIN TAB NAVIGATION (Segmented Control) -->
+      <!-- DESKTOP TAB NAVIGATION (Hidden on mobile < 768px) -->
       <nav class="main-tab-nav" id="mainTabNav">
         <button class="tab-btn active" id="tabPdfBtn" onclick="App.switchTab('pdf')">
-          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></span>
+          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg></span>
           <span class="tab-text">Materials</span>
         </button>
         <button class="tab-btn" id="tabMarksBtn" onclick="App.switchTab('marks')">
-          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg></span>
+          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg></span>
           <span class="tab-text">Marks</span>
         </button>
         <button class="tab-btn" id="tabCalcBtn" onclick="App.switchTab('calc')">
-          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg></span>
+          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg></span>
           <span class="tab-text">Calculator</span>
         </button>
         <button class="tab-btn" id="tabAttendBtn" onclick="App.switchTab('attend')">
-          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg></span>
+          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg></span>
           <span class="tab-text">Attendance</span>
+        </button>
+        <button class="tab-btn" id="tabSettingsBtn" onclick="App.switchTab('settings')">
+          <span class="tab-icon"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg></span>
+          <span class="tab-text">Settings</span>
         </button>
       </nav>
     </header>
@@ -157,21 +179,14 @@
           </div>
         </div>
 
-        <!-- Actionable Overview Footnote -->
-        <div class="overview-footnote" id="overviewFootnote">
-          <div class="footnote-left" id="footnoteMetrics">
-            <span class="footnote-action-pill" id="actionToPrint" onclick="App.setFilter('to-print')" title="Filter materials waiting to be printed">
-              <span class="action-dot dot-violet"></span>
-              <span>To Print: <strong id="statToPrint">0</strong></span>
-              <span class="action-arrow">→</span>
-            </span>
-            <span class="footnote-action-pill" id="actionToDownload" onclick="App.setFilter('to-download')" title="Filter materials waiting to be downloaded">
-              <span class="action-dot dot-cyan"></span>
-              <span>To Download: <strong id="statToDownload">0</strong></span>
-            </span>
+        <!-- Actionable Overview Footnote (Zero-State Only) -->
+        <div class="overview-footnote" id="overviewFootnote" style="display:none">
+          <div class="footnote-left" id="footnoteMetrics" style="display:none">
+            <span id="statToPrint">0</span>
+            <span id="statToDownload">0</span>
           </div>
           <span class="zero-parts-hint" id="zeroPartsHint" style="display: none;">
-            ✨ Units have 0 parts initially · Open any unit below and tap <strong>"+ Part"</strong> to create parts!
+            Units have 0 parts initially. Open any unit below and tap <strong>"+ Add Part"</strong> to create parts.
           </span>
         </div>
       </section>
@@ -223,83 +238,52 @@
 
     <!-- VIEW 2: MARKS & GTU PERFORMANCE HUB -->
     <div id="marksHubView" class="tab-view" style="display:none">
-      <!-- SUMMARY OVERVIEW GRID (3 Distinct Cards) -->
-      <section class="marks-summary-grid">
-        <!-- SPI CARD -->
-        <div class="marks-stat-card card-spi">
-          <div class="marks-stat-head">
-            <span class="marks-stat-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
-            </span>
-            <span class="marks-stat-title" id="summarySpiTitle">Semester 1 SPI</span>
-          </div>
-          <div class="marks-stat-main">
-            <span class="marks-big-val" id="summarySpiVal">0.00</span>
-            <span class="marks-sub-label" id="summarySpiGrade">-- Grade</span>
-          </div>
-          <div class="marks-stat-foot" id="summarySpiFoot">GTU Formula · 20 Credits</div>
-        </div>
-
-        <!-- TOTAL MARKS CARD -->
-        <div class="marks-stat-card card-marks">
-          <div class="marks-stat-head">
-            <span class="marks-stat-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
-            </span>
-            <span class="marks-stat-title">Total Marks</span>
-          </div>
-          <div class="marks-stat-main">
-            <span class="marks-big-val" id="summaryTotalMarksVal">0 / 800</span>
-            <span class="marks-sub-label" id="summaryPctVal">0.0%</span>
-          </div>
-          <div class="marks-stat-foot" id="summaryPassStatus">All Papers Evaluated</div>
-        </div>
-
-        <!-- CUMULATIVE CGPA CARD -->
-        <div class="marks-stat-card card-cgpa">
-          <div class="marks-stat-head">
-            <span class="marks-stat-icon">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M18 9h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2z"></path></svg>
-            </span>
-            <span class="marks-stat-title">Overall CGPA</span>
-          </div>
-          <div class="marks-stat-main">
-            <span class="marks-big-val" id="summaryCgpaVal">0.00</span>
-            <span class="marks-sub-label" id="summaryCgpaStatus">3-Year Cumulative</span>
-          </div>
-          <div class="marks-stat-foot" id="summaryCgpaFoot">Cumulative Performance</div>
-        </div>
-      </section>
-
-      <!-- TARGET GOAL SEEK & DYNAMIC BACKTRACKER CARD (Progressive Disclosure) -->
-      <section class="target-backtracker-card">
-        <div class="target-head" onclick="MarksHub.toggleTargetDetails()">
-          <div class="target-title-wrap">
-            <span class="target-icon">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
-            </span>
-            <div>
-              <h2 class="target-h2">Target Goal & Strategy</h2>
-              <p class="target-sub" id="targetShortSummary">Target: 8.5 SPI · Tap to view strategy</p>
+      <!-- COMPACT BENTO HERO CARD -->
+      <section class="marks-bento-hero" id="marksBentoHero">
+        <div class="bento-top-row">
+          <div class="bento-spi-block">
+            <span class="bento-kicker" id="summarySpiTitle">Semester 1 SPI</span>
+            <div class="bento-spi-val-row">
+              <span class="bento-big-spi tabular-nums" id="summarySpiVal">0.00</span>
+              <span class="bento-grade-chip" id="summarySpiGrade">-- Grade</span>
             </div>
+            <span class="bento-gtu-sub" id="summarySpiFoot">GTU Formula · 20 Credits</span>
           </div>
-          <div class="target-actions-wrap" onclick="event.stopPropagation()">
-            <button type="button" class="target-settings-pill" onclick="App.openSettingsModal()" title="SPI and CGPA goals are configured in Settings">
-              <span class="target-pill-val" id="targetSpiBadge">10.0 SPI</span>
-              <span class="target-pill-action">Settings ⚙️</span>
-            </button>
-            <span class="target-chevron-toggle" id="targetDetailsChev" onclick="MarksHub.toggleTargetDetails()">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-            </span>
+          <div class="bento-divider"></div>
+          <div class="bento-cgpa-block">
+            <span class="bento-kicker">Overall CGPA</span>
+            <span class="bento-big-cgpa tabular-nums" id="summaryCgpaVal">0.00</span>
+            <span class="bento-cgpa-sub" id="summaryCgpaStatus">3-Year Cumulative</span>
+            <span id="summaryCgpaFoot" style="display:none">Cumulative Performance</span>
           </div>
         </div>
 
-        <!-- Hidden from 1st view, reveals when clicked -->
-        <div class="target-drawer" id="targetDetailsDrawer" style="display: none;">
-          <div class="target-suggestion-box" id="targetSuggestionBox">
-            <!-- Dynamically populated suggestion text -->
+        <div class="bento-split-strip">
+          <div class="bento-mini-tile">
+            <span class="bento-tile-label">Declared Marks</span>
+            <div class="bento-tile-val-row">
+              <strong class="tabular-nums" id="summaryTotalMarksVal">0 / 800</strong>
+              <span class="bento-pct-chip tabular-nums" id="summaryPctVal">0.0%</span>
+            </div>
+            <span class="bento-tile-sub" id="summaryPassStatus">All Papers Evaluated</span>
           </div>
 
+          <button type="button" class="bento-mini-tile bento-goal-tile" onclick="MarksHub.toggleTargetDetails()">
+            <div class="bento-tile-head">
+              <span class="bento-tile-label">Goal Strategy</span>
+              <span class="target-chevron-toggle" id="targetDetailsChev">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </span>
+            </div>
+            <div class="bento-tile-val-row">
+              <strong class="tabular-nums" id="targetSpiBadge">10.0 SPI</strong>
+            </div>
+            <span class="bento-tile-sub" id="targetShortSummary">Tap to inspect target breakdown</span>
+          </button>
+        </div>
+
+        <div class="target-drawer" id="targetDetailsDrawer" style="display: none;">
+          <div class="target-suggestion-box" id="targetSuggestionBox"></div>
           <div class="target-cards-row">
             <div class="target-mini-card">
               <span class="target-mini-label">Target ESE (4-Credit)</span>
@@ -320,23 +304,32 @@
         </div>
       </section>
 
-      <!-- SUBJECT MARKS EDITOR SECTION (Progressive Disclosure) -->
+      <!-- SUBJECT MARKS EDITOR SECTION -->
       <section class="marks-editor-section">
         <div class="section-title-bar">
           <div class="section-title-left">
-            <h2 class="section-h2">Subject Marks & Breakdown</h2>
-            <span class="section-sub">Tap any subject to view and edit marks</span>
+            <h2 class="section-h2">Subject Breakdown</h2>
+            <span class="section-sub">Tap any subject to enter or edit marks</span>
           </div>
-          <div class="section-title-actions">
-            <button class="btn btn-ghost btn-sm" onclick="App.switchTab('calc')" title="Open dedicated SPI/CGPA Calculator for Classmates">
-              🧮 Classmates Calc
+          <div class="section-title-actions marks-clean-actions">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="App.switchTab('calc')" title="Open SPI/CGPA Calculator">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line></svg>
+              <span>Calc</span>
             </button>
-            <button class="btn btn-ghost btn-sm" onclick="App.openGtuGuideModal()" title="View GTU marking scheme & animated formula explanation">
-              ✨ GTU Guide
+            <button type="button" class="btn btn-ghost btn-sm" onclick="App.openGtuGuideModal()" title="View GTU grading scale & formula">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+              <span>GTU Scale</span>
             </button>
-            <button class="btn btn-ghost btn-sm" onclick="App.resetAllMarks()" title="Reset marks to 0">
-              🔄 Reset
-            </button>
+            <div class="overflow-menu-wrap">
+              <button type="button" class="btn btn-ghost btn-sm overflow-trigger" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="More marks options">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+              </button>
+              <div class="overflow-dropdown">
+                <button type="button" class="overflow-item text-danger" onclick="this.parentElement.classList.remove('open'); App.openConfirm('Reset Semester Marks?', 'All entered internal, practical, and ESE marks will be cleared to 0.', () => App.resetAllMarks())">
+                  Reset All Marks
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -386,13 +379,13 @@
       <!-- SUB-NAVIGATION: 3 CALCULATOR MODES -->
       <div class="calc-mode-nav">
         <button type="button" class="calc-mode-pill active" id="calcPillSem1" onclick="GtuCalculator.setCalcMode('sem1')">
-          🎓 SSASIT BBA Sem 1 Quick Calc
+          Sem 1 Calc
         </button>
         <button type="button" class="calc-mode-pill" id="calcPillCustom" onclick="GtuCalculator.setCalcMode('custom')">
-          🌐 Universal Custom SPI Calc
+          Custom
         </button>
         <button type="button" class="calc-mode-pill" id="calcPillCgpa" onclick="GtuCalculator.setCalcMode('cgpa')">
-          📊 Multi-Semester CGPA & Target Planner
+          CGPA Plan
         </button>
       </div>
 
@@ -405,34 +398,359 @@
     <!-- VIEW 4: 3-YEAR ATTENDANCE, TIMETABLE & EXAM PLANNER -->
     <div id="attendanceView" class="tab-view" style="display:none"></div>
 
-    <!-- FOOTER -->
-    <footer class="footer">
-      <p class="footer-text">GTU BBA Academic Dashboard · Created with ❤️ by Ved Mangukiya · Cloud Synced</p>
-    </footer>
+    <!-- VIEW 5: NATIVE SETTINGS TAB -->
+    <div id="settingsView" class="tab-view" style="display:none">
+      <div class="settings-native-wrap">
+        <!-- 1. PROFILE SECTION -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title">Profile</span>
+          </div>
 
-    <!-- BOTTOM MOBILE NAVIGATION BAR -->
+          <div class="settings-group-clean">
+            <div class="field-stacked">
+              <label for="settingStudentName" class="field-stacked-label">Full Name</label>
+              <input type="text" id="settingStudentName" class="input" placeholder="e.g. Ved Mangukiya" onchange="App.updateStudentProfile('studentName', this.value)" />
+            </div>
+
+            <div class="field-stacked">
+              <label for="settingEnrollment" class="field-stacked-label">Enrollment Number</label>
+              <input type="text" id="settingEnrollment" class="input" placeholder="e.g. 268830501122" onchange="App.updateStudentProfile('enrollmentNo', this.value)" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. APPEARANCE & EXPERIENCE -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title">Appearance &amp; Experience</span>
+          </div>
+
+          <div class="settings-group-clean">
+            <div class="field-stacked">
+              <div class="field-label-with-helper">
+                <label class="field-stacked-label">Theme Mode</label>
+                <span class="field-helper-tag" id="themeModeTag">System</span>
+              </div>
+              <div class="attend-subnav" id="settingThemeModeBtns">
+                <button type="button" class="attend-seg-btn" data-theme-pref="light" onclick="App.setThemeMode('light')">Light</button>
+                <button type="button" class="attend-seg-btn" data-theme-pref="dark" onclick="App.setThemeMode('dark')">Dark</button>
+                <button type="button" class="attend-seg-btn" data-theme-pref="system" onclick="App.setThemeMode('system')">System</button>
+              </div>
+            </div>
+
+            <div class="settings-item-row" onclick="App.toggleHaptics()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9v6M19 9v6M9 5v14a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2z"></path></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Haptic Feedback</span>
+                  <span class="settings-item-sub">Subtle vibration on taps and toggles</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-badge-pill" id="hapticStateBadge">On</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. ACADEMICS & TARGETS -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title">Academics &amp; Targets</span>
+          </div>
+
+          <div class="settings-group-clean">
+            <div class="field-stacked">
+              <div class="field-label-with-helper">
+                <label class="field-stacked-label">Current Working Semester</label>
+                <span class="field-helper-tag" id="activeSemTag">Semester 1</span>
+              </div>
+              <div class="sem-btn-group" id="settingActiveSemBtns">
+                <button type="button" class="sem-btn active" data-sem="1" onclick="App.setCurrentSem(1)">Sem 1</button>
+                <button type="button" class="sem-btn" data-sem="2" onclick="App.setCurrentSem(2)">Sem 2</button>
+                <button type="button" class="sem-btn" data-sem="3" onclick="App.setCurrentSem(3)">Sem 3</button>
+                <button type="button" class="sem-btn" data-sem="4" onclick="App.setCurrentSem(4)">Sem 4</button>
+                <button type="button" class="sem-btn" data-sem="5" onclick="App.setCurrentSem(5)">Sem 5</button>
+                <button type="button" class="sem-btn" data-sem="6" onclick="App.setCurrentSem(6)">Sem 6</button>
+              </div>
+              <span class="field-hint">Sets your active semester for exams, timetable &amp; study tracking</span>
+            </div>
+
+            <div class="term-grid-2">
+              <div class="term-field">
+                <label for="settingTargetSpi">Target SPI Goal</label>
+                <select id="settingTargetSpi" class="input" onchange="App.onTargetSpiChange(this.value)">
+                  <option value="10.0">10.00 (AA)</option>
+                  <option value="9.5">9.50 (AA)</option>
+                  <option value="9.0">9.00 (AB)</option>
+                  <option value="8.5">8.50 (AB)</option>
+                  <option value="8.0">8.00 (BB)</option>
+                  <option value="7.5">7.50 (BB)</option>
+                  <option value="7.0">7.00 (BC)</option>
+                  <option value="6.5">6.50 (BC)</option>
+                  <option value="6.0">6.00 (CC)</option>
+                  <option value="5.5">5.50 (CC)</option>
+                  <option value="5.0">5.00 (CD)</option>
+                  <option value="4.0">4.00 (DD)</option>
+                </select>
+              </div>
+              <div class="term-field">
+                <label for="settingTargetCgpa">Target CGPA Goal</label>
+                <select id="settingTargetCgpa" class="input" onchange="App.updateStudentProfile('targetCgpa', this.value)">
+                  <option value="10.0">10.00 (AA)</option>
+                  <option value="9.5">9.50 (AA)</option>
+                  <option value="9.0">9.00 (AB)</option>
+                  <option value="8.5">8.50 (AB)</option>
+                  <option value="8.0">8.00 (BB)</option>
+                  <option value="7.5">7.50 (BB)</option>
+                  <option value="7.0">7.00 (BC)</option>
+                  <option value="6.5">6.50 (BC)</option>
+                  <option value="6.0">6.00 (CC)</option>
+                  <option value="5.5">5.50 (CC)</option>
+                  <option value="5.0">5.00 (CD)</option>
+                  <option value="4.0">4.00 (DD)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-stacked">
+              <div class="field-label-with-helper">
+                <label class="field-stacked-label">Visible Semesters in Dashboard</label>
+                <button type="button" class="btn btn-ghost btn-xs" onclick="App.setAllSemsVisible()">Show All</button>
+              </div>
+              <span class="field-helper-tag" id="visibleSemsTag" style="display:none">1 visible</span>
+              <div class="sem-btn-group sem-visibility-group" id="settingSemVisibilityBtns">
+                <button type="button" class="sem-btn active" data-sem="1" onclick="App.toggleSemVisibility(1)">Sem 1</button>
+                <button type="button" class="sem-btn" data-sem="2" onclick="App.toggleSemVisibility(2)">Sem 2</button>
+                <button type="button" class="sem-btn" data-sem="3" onclick="App.toggleSemVisibility(3)">Sem 3</button>
+                <button type="button" class="sem-btn" data-sem="4" onclick="App.toggleSemVisibility(4)">Sem 4</button>
+                <button type="button" class="sem-btn" data-sem="5" onclick="App.toggleSemVisibility(5)">Sem 5</button>
+                <button type="button" class="sem-btn" data-sem="6" onclick="App.toggleSemVisibility(6)">Sem 6</button>
+              </div>
+            </div>
+
+            <div class="settings-item-row" onclick="App.openAddSubjectModal()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Custom Subjects</span>
+                  <span class="settings-item-sub">Add a new subject to any semester</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. STORAGE & DATA -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title">Storage &amp; Data</span>
+          </div>
+
+          <div class="settings-list-clean">
+            <div class="settings-item-row" onclick="App.toggleSettingsSubView('subViewRecycleBin')">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Recycle Bin</span>
+                  <span class="settings-item-sub" id="trashCountSubtitle">No deleted items</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-badge-pill" id="trashCountBadge">Empty</span>
+                <span class="settings-chevron-right" id="chevRecycleBin">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="settings-sub-drawer" id="subViewRecycleBin" style="display:none;">
+              <div class="trash-list" id="trashList"></div>
+              <button class="btn btn-ghost btn-danger-text btn-sm" id="btnClearTrash" onclick="App.clearTrash()" style="margin-top: 8px; display: none;">
+                Clear Recycle Bin
+              </button>
+            </div>
+
+            <div class="settings-item-row" onclick="App.exportData()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Export Backup (JSON)</span>
+                  <span class="settings-item-sub">Save a JSON backup of your dashboard</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="settings-item-row" onclick="document.getElementById('importInput').click()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Import Backup (JSON)</span>
+                  <span class="settings-item-sub">Restore data from a backup JSON file</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="settings-item-row" onclick="App.recoverMissingSyllabus()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2v6h6M21.5 22v-6h-6"></path><path d="M22 11.5A10 10 0 0 0 3.2 7.2M2 12.5a10 10 0 0 0 18.8 4.2"></path></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Restore Default Syllabus</span>
+                  <span class="settings-item-sub">Restore missing GTU subjects &amp; units safely</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+            <input type="file" id="importInput" accept=".json" onchange="App.importData(event)" hidden />
+          </div>
+        </div>
+
+        <!-- 5. DANGER ZONE -->
+        <div class="settings-section danger-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title text-danger">Danger Zone</span>
+          </div>
+
+          <div class="settings-list-clean">
+            <div class="settings-item-row danger-row" onclick="App.resetAllPartsToZero()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon text-danger">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title text-danger">Reset Units to 0 Parts</span>
+                  <span class="settings-item-sub">Clear all PDF parts across all units</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right text-danger">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="settings-item-row danger-row" onclick="App.confirmResetSemester()">
+              <div class="settings-item-left">
+                <span class="settings-item-icon text-danger">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title text-danger">Reset Semester 1 Data</span>
+                  <span class="settings-item-sub">Clear all progress and reset Sem 1 to default</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-chevron-right text-danger">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. ABOUT -->
+        <div class="settings-section">
+          <div class="settings-section-header">
+            <span class="settings-section-title">About</span>
+          </div>
+
+          <div class="settings-list-clean">
+            <div class="settings-about-row">
+              <div class="settings-about-info">
+                <span class="settings-about-title">GTU BBA Academic Hub</span>
+                <span class="settings-about-ver">Version 2.0 · Native Android Edition</span>
+                <span class="settings-about-author">Designed &amp; developed by <strong>Ved Mangukiya</strong> · SSASIT (GTU 076)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATERIAL 3 BOTTOM NAVIGATION BAR (5 Destinations) -->
     <nav class="bottom-nav" id="bottomNav">
       <button class="bottom-nav-item active" id="bNavMaterials" onclick="App.switchTab('pdf')">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <span class="bnav-pill">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        </span>
         <span>Materials</span>
       </button>
       <button class="bottom-nav-item" id="bNavMarks" onclick="App.switchTab('marks')">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        <span class="bnav-pill">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        </span>
         <span>Marks</span>
       </button>
       <button class="bottom-nav-item" id="bNavCalc" onclick="App.switchTab('calc')">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg>
-        <span>Calculator</span>
+        <span class="bnav-pill">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"></rect><line x1="8" y1="6" x2="16" y2="6"></line><line x1="16" y1="14" x2="16" y2="18"></line><path d="M16 10h.01"></path><path d="M12 10h.01"></path><path d="M8 10h.01"></path><path d="M12 14h.01"></path><path d="M8 14h.01"></path><path d="M12 18h.01"></path><path d="M8 18h.01"></path></svg>
+        </span>
+        <span>Calc</span>
       </button>
       <button class="bottom-nav-item" id="bNavAttend" onclick="App.switchTab('attend')">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg>
-        <span>Attendance</span>
+        <span class="bnav-pill">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg>
+        </span>
+        <span>Attend</span>
       </button>
-      <button class="bottom-nav-item" id="bNavSettings" onclick="App.openSettingsModal()">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      <button class="bottom-nav-item" id="bNavSettings" onclick="App.switchTab('settings')">
+        <span class="bnav-pill">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+        </span>
         <span>Settings</span>
       </button>
     </nav>
+  </div>
+
+  <!-- QUICK SEMESTER SWITCHER MODAL -->
+  <div class="overlay" id="semQuickPickerModal">
+    <div class="modal modal-add-sub">
+      <div class="modal-head">
+        <h3>Switch Active Semester</h3>
+        <button class="modal-close" onclick="App.closeModal('semQuickPickerModal')">✕</button>
+      </div>
+      <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:12px;">Changes active semester across Materials, Marks, and Attendance.</p>
+      <div class="sem-btn-group" id="quickPickerSemBtns">
+        <button type="button" class="sem-btn" data-sem="1" onclick="App.setCurrentSem(1); App.closeModal('semQuickPickerModal')">Sem 1</button>
+        <button type="button" class="sem-btn" data-sem="2" onclick="App.setCurrentSem(2); App.closeModal('semQuickPickerModal')">Sem 2</button>
+        <button type="button" class="sem-btn" data-sem="3" onclick="App.setCurrentSem(3); App.closeModal('semQuickPickerModal')">Sem 3</button>
+        <button type="button" class="sem-btn" data-sem="4" onclick="App.setCurrentSem(4); App.closeModal('semQuickPickerModal')">Sem 4</button>
+        <button type="button" class="sem-btn" data-sem="5" onclick="App.setCurrentSem(5); App.closeModal('semQuickPickerModal')">Sem 5</button>
+        <button type="button" class="sem-btn" data-sem="6" onclick="App.setCurrentSem(6); App.closeModal('semQuickPickerModal')">Sem 6</button>
+      </div>
+    </div>
   </div>
 
   <!-- ADD SUBJECT MODAL -->
@@ -468,303 +786,6 @@
       <div class="modal-btns">
         <button class="btn btn-ghost" onclick="App.closeModal('addSubjectModal')">Cancel</button>
         <button class="btn btn-accent" onclick="App.addSubject()">Add Subject</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- REDESIGNED SETTINGS MODAL & SUITE -->
-  <div class="overlay overlay-settings" id="settingsModal">
-    <div class="modal modal-settings">
-      <!-- Modal Top Bar -->
-      <div class="settings-modal-header">
-        <button class="settings-back-btn" onclick="App.closeModal('settingsModal')" aria-label="Back">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-          <span class="settings-back-text">Settings</span>
-        </button>
-        <button class="modal-close" onclick="App.closeModal('settingsModal')" aria-label="Close">✕</button>
-      </div>
-
-      <div class="settings-body">
-        <!-- 1. PROFILE SECTION -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title">Profile</span>
-          </div>
-
-          <div class="settings-group-clean">
-            <div class="field-stacked">
-              <label for="settingStudentName" class="field-stacked-label">Full Name</label>
-              <input type="text" id="settingStudentName" class="input" placeholder="e.g. Ved Mangukiya" onchange="App.updateStudentProfile('studentName', this.value)" />
-            </div>
-
-            <div class="field-stacked">
-              <label for="settingEnrollment" class="field-stacked-label">Enrollment Number</label>
-              <input type="text" id="settingEnrollment" class="input" placeholder="e.g. 240010111001" onchange="App.updateStudentProfile('enrollmentNo', this.value)" />
-            </div>
-
-            <!-- Active Semester Selector Buttons -->
-            <div class="field-stacked">
-              <div class="field-label-with-helper">
-                <label class="field-stacked-label">Current Working Semester</label>
-                <span class="field-helper-tag" id="activeSemTag">Semester 1</span>
-              </div>
-              <div class="sem-btn-group" id="settingActiveSemBtns">
-                <button type="button" class="sem-btn active" data-sem="1" onclick="App.setCurrentSem(1)">Sem 1</button>
-                <button type="button" class="sem-btn" data-sem="2" onclick="App.setCurrentSem(2)">Sem 2</button>
-                <button type="button" class="sem-btn" data-sem="3" onclick="App.setCurrentSem(3)">Sem 3</button>
-                <button type="button" class="sem-btn" data-sem="4" onclick="App.setCurrentSem(4)">Sem 4</button>
-                <button type="button" class="sem-btn" data-sem="5" onclick="App.setCurrentSem(5)">Sem 5</button>
-                <button type="button" class="sem-btn" data-sem="6" onclick="App.setCurrentSem(6)">Sem 6</button>
-              </div>
-              <span class="field-hint">Select your current semester for exams and study tracking</span>
-            </div>
-
-            <!-- Target SPI Goal Dropdown (Absolute Value Selector) -->
-            <div class="field-stacked">
-              <div class="field-label-with-helper">
-                <label for="settingTargetSpi" class="field-stacked-label">Target SPI Goal</label>
-                <span class="field-helper-tag">Semester Goal</span>
-              </div>
-              <select id="settingTargetSpi" class="input" onchange="App.onTargetSpiChange(this.value)">
-                <option value="10.0">10.00 (AA · 85%+ Outstanding)</option>
-                <option value="9.5">9.50 (AA · 85%+ Outstanding)</option>
-                <option value="9.0">9.00 (AB · 80%+ Excellent)</option>
-                <option value="8.5">8.50 (AB · 75%+ Excellent)</option>
-                <option value="8.0">8.00 (BB · 70%+ Very Good)</option>
-                <option value="7.5">7.50 (BB · 65%+ Very Good)</option>
-                <option value="7.0">7.00 (BC · 60%+ Good)</option>
-                <option value="6.5">6.50 (BC · 55%+ Good)</option>
-                <option value="6.0">6.00 (CC · 50%+ Above Average)</option>
-                <option value="5.5">5.50 (CC · 45%+ Above Average)</option>
-                <option value="5.0">5.00 (CD · 40%+ Pass)</option>
-                <option value="4.0">4.00 (DD · 35%+ Minimum Pass)</option>
-              </select>
-              <span class="field-hint">Your target SPI for this semester's exams</span>
-            </div>
-
-            <!-- Target CGPA Goal Dropdown (Absolute Value Selector) -->
-            <div class="field-stacked">
-              <div class="field-label-with-helper">
-                <label for="settingTargetCgpa" class="field-stacked-label">Target CGPA Goal</label>
-                <span class="field-helper-tag">3-Year Cumulative</span>
-              </div>
-              <select id="settingTargetCgpa" class="input" onchange="App.updateStudentProfile('targetCgpa', this.value)">
-                <option value="10.0">10.00 (AA · 85%+ Outstanding)</option>
-                <option value="9.5">9.50 (AA · 85%+ Outstanding)</option>
-                <option value="9.0">9.00 (AB · 80%+ Excellent)</option>
-                <option value="8.5">8.50 (AB · 75%+ Excellent)</option>
-                <option value="8.0">8.00 (BB · 70%+ Very Good)</option>
-                <option value="7.5">7.50 (BB · 65%+ Very Good)</option>
-                <option value="7.0">7.00 (BC · 60%+ Good)</option>
-                <option value="6.5">6.50 (BC · 55%+ Good)</option>
-                <option value="6.0">6.00 (CC · 50%+ Above Average)</option>
-                <option value="5.5">5.50 (CC · 45%+ Above Average)</option>
-                <option value="5.0">5.00 (CD · 40%+ Pass)</option>
-                <option value="4.0">4.00 (DD · 35%+ Minimum Pass)</option>
-              </select>
-              <span class="field-hint">Your desired final degree cumulative CGPA</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2. ACADEMICS SECTION (Semester Visibility Buttons) -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title">Academics & Semester Visibility</span>
-          </div>
-
-          <div class="settings-group-clean">
-            <!-- Semester Visibility Button Group -->
-            <div class="field-stacked">
-              <div class="field-label-with-helper">
-                <label class="field-stacked-label">Visible Semesters in Dashboard</label>
-                <span class="field-helper-tag" id="visibleSemsTag">1 visible</span>
-              </div>
-              <div class="sem-btn-group sem-visibility-group" id="settingSemVisibilityBtns">
-                <button type="button" class="sem-btn active" data-sem="1" onclick="App.toggleSemVisibility(1)">Sem 1</button>
-                <button type="button" class="sem-btn" data-sem="2" onclick="App.toggleSemVisibility(2)">Sem 2</button>
-                <button type="button" class="sem-btn" data-sem="3" onclick="App.toggleSemVisibility(3)">Sem 3</button>
-                <button type="button" class="sem-btn" data-sem="4" onclick="App.toggleSemVisibility(4)">Sem 4</button>
-                <button type="button" class="sem-btn" data-sem="5" onclick="App.toggleSemVisibility(5)">Sem 5</button>
-                <button type="button" class="sem-btn" data-sem="6" onclick="App.toggleSemVisibility(6)">Sem 6</button>
-                <button type="button" class="sem-btn sem-btn-all" onclick="App.setAllSemsVisible()">All Sems</button>
-              </div>
-              <span class="field-hint">Tap any semester to toggle it on/off in your study dashboard</span>
-            </div>
-
-            <!-- Custom Subjects Row -->
-            <div class="settings-item-row" onclick="App.openAddSubjectModal()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Custom Subjects</span>
-                  <span class="settings-item-sub">Add new subject to any semester</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-
-            <!-- Recycle Bin Row -->
-            <div class="settings-item-row" onclick="App.toggleSettingsSubView('subViewRecycleBin')">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Recycle Bin</span>
-                  <span class="settings-item-sub" id="trashCountSubtitle">No deleted items</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-badge-pill" id="trashCountBadge">Empty</span>
-                <span class="settings-chevron-right" id="chevRecycleBin">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-
-            <!-- Recycle Bin Sub Drawer -->
-            <div class="settings-sub-drawer" id="subViewRecycleBin" style="display:none;">
-              <div class="trash-list" id="trashList">
-                <!-- Dynamically populated -->
-              </div>
-              <button class="btn btn-ghost btn-danger-text btn-sm" id="btnClearTrash" onclick="App.clearTrash()" style="margin-top: 8px; display: none;">
-                Clear Recycle Bin
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. DATA & BACKUP SECTION -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title">Data & Backup</span>
-          </div>
-
-          <div class="settings-list-clean">
-            <div class="settings-item-row" onclick="App.exportData()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Export Backup</span>
-                  <span class="settings-item-sub">Save a JSON file of your entire dashboard</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-
-            <div class="settings-item-row" onclick="document.getElementById('importInput').click()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Import Backup</span>
-                  <span class="settings-item-sub">Restore your data from a backup JSON file</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-
-            <div class="settings-item-row" onclick="App.recoverMissingSyllabus()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 2v6h6M21.5 22v-6h-6"></path><path d="M22 11.5A10 10 0 0 0 3.2 7.2M2 12.5a10 10 0 0 0 18.8 4.2"></path></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Restore Default Syllabus</span>
-                  <span class="settings-item-sub">Restore original GTU BBA subjects & units without losing marks</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-
-            <div class="settings-item-row" onclick="App.resetAllPartsToZero()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="9" y1="15" x2="15" y2="15"></line></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title">Reset Units to 0 Parts</span>
-                  <span class="settings-item-sub">Clear all PDF parts to 0 so you can generate them on-demand</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-            <input type="file" id="importInput" accept=".json" onchange="App.importData(event)" hidden />
-          </div>
-        </div>
-
-        <!-- 4. DANGER ZONE -->
-        <div class="settings-section danger-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title text-danger">Danger Zone</span>
-          </div>
-
-          <div class="settings-list-clean">
-            <div class="settings-item-row danger-row" onclick="App.confirmResetSemester()">
-              <div class="settings-item-left">
-                <span class="settings-item-icon text-danger">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                </span>
-                <div class="settings-item-text">
-                  <span class="settings-item-title text-danger">Reset Semester 1 Data</span>
-                  <span class="settings-item-sub">Clear all custom progress and reset Sem 1 to default</span>
-                </div>
-              </div>
-              <div class="settings-item-right">
-                <span class="settings-chevron-right text-danger">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 5. ABOUT SECTION -->
-        <div class="settings-section">
-          <div class="settings-section-header">
-            <span class="settings-section-title">About</span>
-          </div>
-
-          <div class="settings-list-clean">
-            <div class="settings-about-row">
-              <div class="settings-about-info">
-                <span class="settings-about-title">GTU BBA Academic Dashboard</span>
-                <span class="settings-about-ver">Version 2.0 · Minimal SaaS Edition</span>
-                <span class="settings-about-author">Designed & developed with ❤️ by <strong>Ved Mangukiya</strong></span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-modal-footer">
-        <button class="btn btn-accent btn-full" onclick="App.closeModal('settingsModal')">Done</button>
       </div>
     </div>
   </div>

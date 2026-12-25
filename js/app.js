@@ -195,23 +195,74 @@ const App = (() => {
     render();
   }
 
-  function applyTheme() {
-    const isDark = data.settings && data.settings.theme === 'dark';
+  function getThemePref() {
+    if (window.NativeBridge && typeof NativeBridge.getThemePref === 'function') {
+      return NativeBridge.getThemePref();
+    }
+    try { return localStorage.getItem('gtu_theme_pref') || (data.settings && data.settings.theme) || 'system'; } catch (_) { return 'system'; }
+  }
+
+  function applyTheme(explicitPref) {
+    const pref = explicitPref || getThemePref();
+    let resolved = pref;
+    if (window.NativeBridge && typeof NativeBridge.syncAndroidSystemBars === 'function') {
+      resolved = NativeBridge.syncAndroidSystemBars(pref);
+    } else {
+      resolved = pref === 'system'
+        ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : (pref === 'dark' ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', resolved);
+    }
+    const isDark = resolved === 'dark';
     document.body.classList.toggle('dark-mode', isDark);
+
     const btn = document.getElementById('themeToggleBtn');
     if (btn) {
       btn.innerHTML = isDark
-        ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`
-        : `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
+        ? `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>`
+        : `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>`;
+    }
+
+    const themeTag = document.getElementById('themeModeTag');
+    if (themeTag) themeTag.textContent = pref === 'system' ? `System (${isDark ? 'Dark' : 'Light'})` : (isDark ? 'Dark' : 'Light');
+    const modeGroup = document.getElementById('settingThemeModeBtns');
+    if (modeGroup) {
+      modeGroup.querySelectorAll('[data-theme-pref]').forEach(el => {
+        el.classList.toggle('active', el.dataset.themePref === pref);
+      });
     }
   }
 
-  function toggleTheme() {
+  function setThemeMode(pref) {
     if (!data.settings) data.settings = {};
-    data.settings.theme = data.settings.theme === 'dark' ? 'light' : 'dark';
-    applyTheme();
+    data.settings.theme = pref;
+    try { localStorage.setItem('gtu_theme_pref', pref); } catch (_) {}
+    applyTheme(pref);
+    haptic(10);
     persist();
-    toast(data.settings.theme === 'dark' ? 'Dark theme enabled' : 'Light theme enabled');
+    toast(pref === 'system' ? 'Theme set to System' : (pref === 'dark' ? 'AMOLED Dark enabled' : 'Light theme enabled'));
+  }
+
+  function toggleTheme() {
+    const curResolved = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    setThemeMode(curResolved === 'dark' ? 'light' : 'dark');
+  }
+
+  function haptic(ms = 12) {
+    const enabled = !(data.settings && data.settings.haptics === false);
+    if (enabled && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+  }
+
+  function toggleHaptics() {
+    if (!data.settings) data.settings = {};
+    data.settings.haptics = data.settings.haptics === false ? true : false;
+    const badge = document.getElementById('hapticStateBadge');
+    if (badge) badge.textContent = data.settings.haptics ? 'On' : 'Off';
+    if (data.settings.haptics) haptic(18);
+    persist();
+    toast(`Haptic feedback ${data.settings.haptics ? 'enabled' : 'disabled'}`);
   }
 
   // ── Actions ────────────────────────────────────────────────
@@ -432,24 +483,37 @@ const App = (() => {
     if (!data.settings) data.settings = {};
     data.settings.activeTab = tabName;
 
+    const TAB_TITLES = {
+      pdf: 'Materials',
+      marks: 'Marks',
+      calc: 'Calculator',
+      attend: 'Attendance',
+      settings: 'Settings'
+    };
+    const hdrTitle = document.getElementById('headerAppTitle');
+    if (hdrTitle) hdrTitle.textContent = TAB_TITLES[tabName] || 'Materials';
+
     const pdfView = document.getElementById('pdfTrackerView');
     const marksView = document.getElementById('marksHubView');
     const calcView = document.getElementById('calculatorView');
     const attendView = document.getElementById('attendanceView');
+    const settingsView = document.getElementById('settingsView');
     const btnPdf = document.getElementById('tabPdfBtn');
     const btnMarks = document.getElementById('tabMarksBtn');
     const btnCalc = document.getElementById('tabCalcBtn');
     const btnAttend = document.getElementById('tabAttendBtn');
+    const btnSettings = document.getElementById('tabSettingsBtn');
     const bNavMaterials = document.getElementById('bNavMaterials');
     const bNavMarks = document.getElementById('bNavMarks');
     const bNavCalc = document.getElementById('bNavCalc');
     const bNavAttend = document.getElementById('bNavAttend');
+    const bNavSettings = document.getElementById('bNavSettings');
 
-    [btnPdf, btnMarks, btnCalc, btnAttend, bNavMaterials, bNavMarks, bNavCalc, bNavAttend].forEach(el => {
+    [btnPdf, btnMarks, btnCalc, btnAttend, btnSettings, bNavMaterials, bNavMarks, bNavCalc, bNavAttend, bNavSettings].forEach(el => {
       if (el) el.classList.remove('active');
     });
 
-    [pdfView, marksView, calcView, attendView].forEach(v => {
+    [pdfView, marksView, calcView, attendView, settingsView].forEach(v => {
       if (v) { v.style.display = 'none'; v.classList.remove('active'); }
     });
 
@@ -468,6 +532,12 @@ const App = (() => {
       if (btnAttend) btnAttend.classList.add('active');
       if (bNavAttend) bNavAttend.classList.add('active');
       if (window.AcademicOS) AcademicOS.init();
+    } else if (tabName === 'settings') {
+      if (settingsView) { settingsView.style.display = 'block'; setTimeout(() => settingsView.classList.add('active'), 10); }
+      if (btnSettings) btnSettings.classList.add('active');
+      if (bNavSettings) bNavSettings.classList.add('active');
+      updateSettingsModalUI();
+      renderTrashList();
     } else {
       if (pdfView) { pdfView.style.display = 'block'; setTimeout(() => pdfView.classList.add('active'), 10); }
       if (btnPdf) btnPdf.classList.add('active');
@@ -602,6 +672,8 @@ const App = (() => {
 
     const hdrSub = document.getElementById('headerAppSub');
     if (hdrSub) hdrSub.textContent = `Semester ${semNum} • SSASIT (GTU 076)`;
+    const hdrChipText = document.getElementById('headerSemChipText');
+    if (hdrChipText) hdrChipText.textContent = `Sem ${semNum} · GTU 076`;
 
     persist();
     render();
@@ -671,6 +743,8 @@ const App = (() => {
     const curSem = (data.settings && data.settings.currentSem) ? data.settings.currentSem : 1;
     const hdrSub = document.getElementById('headerAppSub');
     if (hdrSub) hdrSub.textContent = `Semester ${curSem} • SSASIT (GTU 076)`;
+    const hdrChipText = document.getElementById('headerSemChipText');
+    if (hdrChipText) hdrChipText.textContent = `Sem ${curSem} · GTU 076`;
 
     const activeTab = (data.settings && data.settings.activeTab) ? data.settings.activeTab : 'pdf';
     switchTab(activeTab);
@@ -824,27 +898,29 @@ const App = (() => {
             : `0 parts created yet · Open unit to add parts`;
 
           const isSubOpen = isFilterActive ? true : Boolean(orig.expanded);
+          const isAllDone = stotal > 0 && sdl === stotal;
 
           return `
-            <div class="subject-card ${isSubOpen ? 'open' : ''}" data-id="${s.id}">
+            <div class="subject-card ${isSubOpen ? 'open' : ''} ${isAllDone ? 'all-done' : ''}" data-id="${s.id}">
               <div class="subject-head" onclick="App.toggleSubject('${s.id}')">
                 <div class="subject-icon-badge">${getSubjectIcon(orig.code, ci)}</div>
-                <div class="subject-info">
-                  <div class="subject-meta">${esc(orig.code)} · ${orig.credits || 4} Credits · ${(orig.credits === 2 ? '3 Units' : '5 Units')}</div>
+                <div class="subject-title-wrap subject-info">
                   <div class="subject-name editable" contenteditable="true"
                        onfocus="this.dataset.prev=this.textContent"
                        onblur="App.editSubjectName('${s.id}',this)"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}">${esc(orig.name)}</div>
+                  <div class="subject-meta">${esc(orig.code)} · ${orig.credits || 4} Credits · ${(orig.credits === 2 ? '3 Units' : '5 Units')} · ${stotal > 0 ? `${sdl}/${stotal} DL` : '0 parts'}</div>
                 </div>
-                <div class="subject-mini-progress" title="${tooltip}">
+                <div class="subject-head-right" style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+                  <span class="mini-pct tabular-nums" style="display:${stotal === 0 ? 'none' : 'inline-block'}">${spct}%</span>
                   <span class="mini-zero-pill" style="display:${stotal === 0 ? 'inline-flex' : 'none'}">0 parts</span>
-                  <div class="mini-track" style="display:${stotal === 0 ? 'none' : 'flex'}">
-                    <div class="mini-bar-dl" style="width:${spct}%"></div>
-                    <div class="mini-bar-pr" style="width:${sprPct}%"></div>
-                  </div>
-                  <span class="mini-pct" style="display:${stotal === 0 ? 'none' : 'inline-block'}">${spct}%</span>
+                  <span class="chevron">${chevSvg}</span>
                 </div>
-                <span class="chevron">${chevSvg}</span>
+                <div class="subject-mini-progress" title="${tooltip}" style="flex:1 0 100%;margin-left:0;margin-top:2px;">
+                  <div class="mini-track subject-progress-track" style="display:${stotal === 0 ? 'none' : 'flex'};width:100%;height:5px;border-radius:999px;background:var(--bg-surface-2);overflow:hidden;">
+                    <div class="mini-bar-dl subject-progress-fill" style="width:${spct}%"></div>
+                  </div>
+                </div>
               </div>
               <div class="subject-body">
                 <div class="subject-inner">
@@ -929,7 +1005,23 @@ const App = (() => {
       });
     }
 
-    // Dropdown Selectors
+    // Dropdown Selectors & Theme / Profile Hydration
+    const sNameEl = document.getElementById('settingStudentName');
+    const sEnrollEl = document.getElementById('settingEnrollment');
+    if (sNameEl) sNameEl.value = (data.settings && data.settings.studentName) || '';
+    if (sEnrollEl) sEnrollEl.value = (data.settings && data.settings.enrollmentNo) || '';
+
+    const hapticBadge = document.getElementById('hapticStateBadge');
+    if (hapticBadge) hapticBadge.textContent = (data.settings && data.settings.haptics === false) ? 'Off' : 'On';
+
+    const pref = getThemePref();
+    const modeGroup = document.getElementById('settingThemeModeBtns');
+    if (modeGroup) {
+      modeGroup.querySelectorAll('[data-theme-pref]').forEach(el => {
+        el.classList.toggle('active', el.dataset.themePref === pref);
+      });
+    }
+
     const selSpi = document.getElementById('settingTargetSpi');
     if (selSpi && data.settings) {
       const spiVal = (typeof data.settings.targetSpi === 'number' ? data.settings.targetSpi : 10.0).toFixed(1);
@@ -946,17 +1038,19 @@ const App = (() => {
   }
 
   function openSettingsModal() {
-    const m = document.getElementById('settingsModal');
+    switchTab('settings');
+  }
+
+  function openSemQuickPicker() {
+    const m = document.getElementById('semQuickPickerModal');
     if (!m) return;
-
-    const sNameEl = document.getElementById('settingStudentName');
-    const sEnrollEl = document.getElementById('settingEnrollment');
-
-    if (sNameEl) sNameEl.value = (data.settings && data.settings.studentName) || '';
-    if (sEnrollEl) sEnrollEl.value = (data.settings && data.settings.enrollmentNo) || '';
-
-    updateSettingsModalUI();
-    renderTrashList();
+    const curSem = (data.settings && data.settings.currentSem) ? data.settings.currentSem : 1;
+    const grp = document.getElementById('quickPickerSemBtns');
+    if (grp) {
+      grp.querySelectorAll('.sem-btn').forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.dataset.sem) === curSem);
+      });
+    }
     m.classList.add('show');
   }
 
@@ -1336,6 +1430,10 @@ const App = (() => {
     setAllSemsVisible,
     setSemFilter,
     openSettingsModal,
+    openSemQuickPicker,
+    setThemeMode,
+    toggleHaptics,
+    haptic,
     closeModal,
     toggleSettingsSubView,
     toggleTheme,

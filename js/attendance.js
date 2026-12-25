@@ -15,7 +15,14 @@ const AcademicOS = (() => {
   let lastLocalSave = 0;
 
   // UI View Filters (ephemeral)
+  let activeSegment = 'today'; // 'today' | 'guardian' | 'schedule'
   let selectedDate = todayStr();
+  let selectedTtDay = (() => {
+    const dc = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()];
+    return DAYS.includes(dc) ? dc : 'MON';
+  })();
+  let ttEditMode = false;
+  let showAddSubjDrawer = false;
   let rangePreset = 'month'; // 'week' | 'month' | 'sem' | 'custom'
   let customStart = monthStartStr();
   let customEnd = todayStr();
@@ -352,14 +359,47 @@ const AcademicOS = (() => {
     render();
   }
 
+  function setSegment(seg) {
+    activeSegment = seg || 'today';
+    render();
+  }
+
+  function setTtDay(day) {
+    if (DAYS.includes(day)) selectedTtDay = day;
+    render();
+  }
+
+  function toggleTtEditMode() {
+    ttEditMode = !ttEditMode;
+    render();
+  }
+
+  function toggleAddSubjDrawer() {
+    showAddSubjDrawer = !showAddSubjDrawer;
+    render();
+  }
+
+  function shiftSelectedDate(deltaDays) {
+    const d = parseDateLocal(selectedDate);
+    d.setDate(d.getDate() + deltaDays);
+    setSelectedDate(formatDateLocal(d));
+  }
+
+  function formatPrettyDate(ds) {
+    const d = parseDateLocal(ds);
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
   function setPreset(p) {
     rangePreset = p;
     render();
   }
 
   function setCustomRange() {
-    customStart = document.getElementById('rangeStartInput').value;
-    customEnd = document.getElementById('rangeEndInput').value;
+    const sEl = document.getElementById('rangeStartInput');
+    const eEl = document.getElementById('rangeEndInput');
+    if (sEl && sEl.value) customStart = sEl.value;
+    if (eEl && eEl.value) customEnd = eEl.value;
     rangePreset = 'custom';
     render();
   }
@@ -529,274 +569,416 @@ const AcademicOS = (() => {
     const rangeStats = computeRangeStats(sem, rStart, rEnd);
     const overall = calc75Advice(rangeStats.totalAtt, rangeStats.totalCon);
 
-    // Selected date slots
     const selDayCode = dayCodeOf(selectedDate);
     const selSlots = (sem.timetable && sem.timetable[selDayCode]) ? sem.timetable[selDayCode] : [];
     const selDayRec = (sem.recordsByDate && sem.recordsByDate[selectedDate]) ? sem.recordsByDate[selectedDate] : null;
+    const isToday = selectedDate === todayStr();
 
-    // Next exam
     const upcomingExams = (sem.exams || []).filter(e => !e.done && daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
     const nextExam = upcomingExams[0] || null;
     const nextDays = nextExam ? daysUntil(nextExam.date) : null;
 
+    const isOutOfTerm = (sem.endDate && rStart > sem.endDate) || (sem.startDate && rEnd < sem.startDate) || (rangeStats.totalCon === 0 && rangePreset !== 'sem' && sem.endDate && todayStr() > sem.endDate);
+
+    // ── Segment A: TODAY ────────────────────────────────────
+    const todayHtml = `
+      ${nextExam ? `
+        <button type="button" class="attend-next-banner" onclick="AcademicOS.setSegment('schedule')" title="View exam schedule">
+          <div class="next-banner-left">
+            <span class="next-banner-kicker">Next Exam</span>
+            <strong class="next-banner-title">${esc(nextExam.title)}</strong>
+          </div>
+          <span class="pill-badge ${nextDays <= 7 ? 'pill-warn' : 'pill-ok'}">${nextDays === 0 ? 'Today' : 'In ' + nextDays + 'd'}</span>
+        </button>
+      ` : ''}
+
+      <section class="attend-card">
+        <!-- Date Navigator Header -->
+        <div class="date-nav-bar">
+          <button type="button" class="icon-btn-sm" onclick="AcademicOS.shiftSelectedDate(-1)" aria-label="Previous day">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <label class="date-nav-center" for="attendDateNativeInput" title="Pick any date">
+            <span class="date-nav-label">${esc(formatPrettyDate(selectedDate))}</span>
+            <input id="attendDateNativeInput" type="date" class="date-hidden-input" value="${esc(selectedDate)}" onchange="AcademicOS.setSelectedDate(this.value)" />
+          </label>
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${!isToday ? `<button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.setSelectedDate('${todayStr()}')">Today</button>` : ''}
+            <button type="button" class="icon-btn-sm" onclick="AcademicOS.shiftSelectedDate(1)" aria-label="Next day">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Secondary Day Controls (Zero Clipping) -->
+        <div class="day-controls-row">
+          <button type="button" class="mini-btn" onclick="AcademicOS.markWholeDay('holiday')">Holiday</button>
+          <button type="button" class="mini-btn absent" onclick="AcademicOS.markWholeDay('bunk')">Bunk Full Day</button>
+          <div class="overflow-menu-wrap" style="margin-left:auto;">
+            <button type="button" class="icon-btn-sm overflow-trigger" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Day actions">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+            </button>
+            <div class="overflow-dropdown">
+              <button type="button" class="overflow-item" onclick="this.parentElement.classList.remove('open'); AcademicOS.clearDayOverrides()">Reset Day</button>
+            </div>
+          </div>
+        </div>
+
+        ${selDayRec && selDayRec.wholeDay ? `
+          <div class="today-row" style="margin-top:10px">
+            <span class="pill-badge ${selDayRec.wholeDay === 'holiday' ? 'pill-ok' : 'pill-danger'}">
+              ${selDayRec.wholeDay === 'holiday' ? 'College Holiday (Excluded)' : 'Whole Day Bunked: ' + esc(selDayRec.wholeDayNote || '')}
+            </span>
+            <button type="button" class="mini-btn" onclick="AcademicOS.clearDayOverrides()">Undo</button>
+          </div>
+        ` : `
+          <div class="today-list">
+            ${selSlots.length === 0 ? `<div class="attend-sub" style="padding:12px 0;">No lectures scheduled for ${selDayCode}.</div>` : selSlots.map((slot, idx) => {
+              const ov = selDayRec && selDayRec.slots && selDayRec.slots[idx];
+              const ended = slotHasEnded(selectedDate, slot.time);
+              const status = ov ? ov.status : (ended ? 'present' : 'upcoming');
+              const note = ov && ov.note ? ov.note : '';
+              const checked = selectedSlots.has(idx);
+              return `
+                <div class="today-row-v2">
+                  <div class="today-row-top">
+                    <label class="lec-check-wrap">
+                      <input type="checkbox" ${checked ? 'checked' : ''} onchange="AcademicOS.toggleSlotSelect(${idx})" />
+                    </label>
+                    <div class="today-left" style="flex:1;min-width:0;">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <span class="today-subj">${esc(slot.subjectId)}</span>
+                        <span class="pill-badge ${status === 'present' ? 'pill-ok' : status === 'bunk' ? 'pill-danger' : 'pill-warn'}">
+                          ${status === 'present' ? 'Present' : status === 'bunk' ? 'Bunked' : status === 'cancelled' ? 'Cancelled' : 'Upcoming'}
+                        </span>
+                      </div>
+                      <span class="today-time">${esc(slot.time)}${slot.note ? ' · ' + esc(slot.note) : ''}${note ? ` — "${esc(note)}"` : ''}</span>
+                    </div>
+                  </div>
+                  <div class="lec-seg-3" role="group" aria-label="Attendance status for ${esc(slot.subjectId)}">
+                    <button type="button" class="lec-seg-opt ${status === 'present' ? 'active-present' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'present')">Present</button>
+                    <button type="button" class="lec-seg-opt ${status === 'bunk' ? 'active-bunk' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'bunk')">Bunk</button>
+                    <button type="button" class="lec-seg-opt ${status === 'cancelled' ? 'active-cancelled' : ''}" onclick="AcademicOS.setSlotStatus(${idx}, 'cancelled')">Cancel</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
+
+      ${selectedSlots.size > 0 ? `
+        <div class="bulk-bunk-sheet" id="bulkBunkSheet">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <strong style="font-size:13px;">${selectedSlots.size} Lecture(s) Selected</strong>
+            <button type="button" class="mini-btn absent" onclick="AcademicOS.bunkSelected()">Bunk Selected (${selectedSlots.size})</button>
+          </div>
+          <input id="bunkNoteInput" class="input" placeholder="Reason (optional)" style="width:100%;" />
+          <div class="quick-chips-wrap">
+            ${QUICK_CHIPS.map(c => `<button type="button" class="sem-pill" onclick="document.getElementById('bunkNoteInput').value='${esc(c)}'; AcademicOS.bunkSelected('${esc(c)}')">${esc(c)}</button>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+
+    // ── Segment B: 75% GUARDIAN ─────────────────────────────
+    const guardianHtml = `
+      <section class="attend-card">
+        <div class="sem-pills range-4-grid">
+          <button type="button" class="sem-pill ${rangePreset === 'week' ? 'active' : ''}" onclick="AcademicOS.setPreset('week')">Week</button>
+          <button type="button" class="sem-pill ${rangePreset === 'month' ? 'active' : ''}" onclick="AcademicOS.setPreset('month')">Month</button>
+          <button type="button" class="sem-pill ${rangePreset === 'sem' ? 'active' : ''}" onclick="AcademicOS.setPreset('sem')">Full Sem</button>
+          <button type="button" class="sem-pill ${rangePreset === 'custom' ? 'active' : ''}" onclick="AcademicOS.setPreset('custom')">Custom</button>
+        </div>
+
+        ${rangePreset === 'custom' ? `
+          <div class="term-grid-2">
+            <div class="term-field">
+              <label for="rangeStartInput">Start Date</label>
+              <input id="rangeStartInput" type="date" class="input" value="${esc(rStart)}" onchange="AcademicOS.setCustomRange()" />
+            </div>
+            <div class="term-field">
+              <label for="rangeEndInput">End Date</label>
+              <input id="rangeEndInput" type="date" class="input" value="${esc(rEnd)}" onchange="AcademicOS.setCustomRange()" />
+            </div>
+          </div>
+        ` : ''}
+
+        ${isOutOfTerm ? `
+          <div class="out-of-term-banner">
+            <span>Selected dates fall outside Sem ${semNum} Term (${esc(sem.startDate)} to ${esc(sem.endDate)}).</span>
+            <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.setPreset('sem')">View Full Term</button>
+          </div>
+        ` : ''}
+
+        <div class="term-grid-2">
+          <div class="attend-kpi">
+            <span class="attend-kpi-label">Overall Attendance</span>
+            <span class="attend-kpi-val tabular-nums ${rangeStats.totalCon > 0 ? 'status-' + overall.status : ''}">${rangeStats.totalCon > 0 ? overall.pct.toFixed(1) + '%' : 'N/A'}</span>
+            <span class="attend-kpi-hint">${rangeStats.totalAtt} / ${rangeStats.totalCon} · ${rangeStats.totalCon > 0 ? esc(overall.advice) : 'No lectures'}</span>
+          </div>
+          <div class="attend-kpi">
+            <span class="attend-kpi-label">Lectures Bunked</span>
+            <span class="attend-kpi-val tabular-nums ${rangeStats.totalBunk > 0 ? 'status-warn' : 'status-ok'}">${rangeStats.totalBunk}</span>
+            <span class="attend-kpi-hint">Holidays excluded</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Subject 75% Guardian</span>
+            <span class="attend-sub">${esc(rStart)} to ${esc(rEnd)}</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddSubjDrawer()">+ Subject</button>
+        </div>
+
+        ${showAddSubjDrawer ? `
+          <div class="add-subj-drawer">
+            <div class="term-grid-2">
+              <div class="term-field">
+                <label for="newSubjId">Short Code</label>
+                <input id="newSubjId" class="input" placeholder="e.g. HRM" />
+              </div>
+              <div class="term-field">
+                <label for="newSubjCode">GTU Code</label>
+                <input id="newSubjCode" class="input" placeholder="e.g. BB02..." />
+              </div>
+            </div>
+            <div class="term-field" style="margin-top:8px;">
+              <label for="newSubjName">Full Subject Name</label>
+              <input id="newSubjName" class="input" placeholder="e.g. Human Resource Management" />
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;">
+              <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddSubjDrawer()">Cancel</button>
+              <button type="button" class="btn btn-accent btn-xs" onclick="AcademicOS.addSubject()">Save Subject</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="subj-attend-grid">
+          ${subjects.length === 0 ? `<div class="attend-sub">No subjects added for Sem ${semNum}. Tap + Subject above.</div>` : subjects.map(s => {
+            const stRaw = rangeStats.subjStats[s.id] || { attended: 0, total: 0 };
+            const hasData = stRaw.total > 0;
+            const st = calc75Advice(stRaw.attended, stRaw.total);
+            const barWidth = hasData ? Math.min(100, st.pct) : 0;
+            const barColor = !hasData ? 'transparent' : (st.status === 'ok' ? 'var(--status-success)' : st.status === 'warn' ? 'var(--status-warning)' : 'var(--status-danger)');
+            const badgeClass = !hasData ? 'pill-neutral' : `pill-${st.status}`;
+            return `
+              <div class="subj-attend-item">
+                <div class="subj-attend-top">
+                  <span class="subj-attend-name">${esc(s.id)} <span class="attend-sub tabular-nums">(${stRaw.attended}/${stRaw.total})</span></span>
+                  <span class="pill-badge tabular-nums ${badgeClass}">${hasData ? st.pct.toFixed(1) + '%' : 'N/A'}</span>
+                </div>
+                <div class="attend-bar-track" style="position:relative;">
+                  <div class="attend-bar-fill" style="width:${barWidth}%; background:${barColor}"></div>
+                  <div class="attend-bar-marker" title="75% Minimum"><span class="marker-75-lbl">75%</span></div>
+                </div>
+                <div class="subj-attend-foot">
+                  <span>${hasData ? esc(st.advice) : 'No lectures in selected range'}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Bunk Logbook (${rangeStats.bunkLog.length})</span>
+            <span class="attend-sub">Notes recorded in selected range</span>
+          </div>
+        </div>
+        <div class="today-list">
+          ${rangeStats.bunkLog.length === 0 ? `<div class="attend-sub">No bunks logged in this range.</div>` : rangeStats.bunkLog.slice(0, 25).map(b => `
+            <div class="today-row">
+              <div class="today-left">
+                <span class="today-time">${esc(b.date)} · ${esc(b.time)}</span>
+                <span class="today-subj">${esc(b.subjectId)} ${b.note ? `— "${esc(b.note)}"` : ''}</span>
+              </div>
+              <span class="pill-badge pill-danger">Bunked</span>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+    `;
+
+    // ── Segment C: SCHEDULE ─────────────────────────────────
+    const ttSlots = (sem.timetable && sem.timetable[selectedTtDay]) ? sem.timetable[selectedTtDay] : [];
+    const scheduleHtml = `
+      <!-- Term Dates Card (Fixed 2-Col CSS Grid) -->
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Sem ${semNum} Term Dates</span>
+            <span class="attend-sub">Clamps reading vacation &amp; Full Sem calculations</span>
+          </div>
+        </div>
+        <div class="term-grid-2">
+          <div class="term-field">
+            <label for="semStartInput">Term Start</label>
+            <input id="semStartInput" type="date" class="input" value="${esc(sem.startDate || '')}" />
+          </div>
+          <div class="term-field">
+            <label for="semEndInput">Term End</label>
+            <input id="semEndInput" type="date" class="input" value="${esc(sem.endDate || '')}" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-accent btn-sm" style="width:100%;margin-top:10px;" onclick="AcademicOS.updateSemDates()">Save Term Dates</button>
+      </section>
+
+      <!-- Weekly Timetable (Mon-Sat Day Selector + Edit Mode) -->
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Weekly Timetable</span>
+            <span class="attend-sub">Showing ${selectedTtDay} schedule</span>
+          </div>
+          <button type="button" class="btn ${ttEditMode ? 'btn-accent' : 'btn-ghost'} btn-xs" onclick="AcademicOS.toggleTtEditMode()">
+            ${ttEditMode ? 'Done Editing' : 'Edit Timetable'}
+          </button>
+        </div>
+
+        <div class="tt-day-pills">
+          ${DAYS.map(day => `<button type="button" class="sem-pill ${selectedTtDay === day ? 'active' : ''}" onclick="AcademicOS.setTtDay('${day}')">${day}</button>`).join('')}
+        </div>
+
+        <div class="today-list" style="margin-top:10px;">
+          ${ttSlots.length === 0 ? `<div class="attend-sub">No classes scheduled for ${selectedTtDay}.</div>` : ttSlots.map((sl, i) => `
+            <div class="tt-slot-line">
+              <div>
+                <strong>${esc(sl.subjectId)}</strong>
+                <span class="attend-sub"> · ${esc(sl.time)}${sl.note ? ' · ' + esc(sl.note) : ''}</span>
+              </div>
+              ${ttEditMode ? `<button type="button" class="mini-btn absent" onclick="AcademicOS.removeTimetableSlot('${selectedTtDay}', ${i})">Remove</button>` : ''}
+            </div>
+          `).join('')}
+        </div>
+
+        ${ttEditMode && subjects.length > 0 ? `
+          <div class="add-subj-drawer" style="margin-top:10px;">
+            <div class="term-grid-2">
+              <div class="term-field">
+                <label for="ttDaySelect">Day</label>
+                <select id="ttDaySelect" class="input">${DAYS.map(d => `<option value="${d}" ${d === selectedTtDay ? 'selected' : ''}>${d}</option>`).join('')}</select>
+              </div>
+              <div class="term-field">
+                <label for="ttSubjSelect">Subject</label>
+                <select id="ttSubjSelect" class="input">${subjects.map(s => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join('')}</select>
+              </div>
+              <div class="term-field">
+                <label for="ttTimeInput">Time Slot</label>
+                <input id="ttTimeInput" class="input" placeholder="07:00–08:00" />
+              </div>
+              <div class="term-field">
+                <label for="ttNoteInput">Faculty / Room</label>
+                <input id="ttNoteInput" class="input" placeholder="NT / Room" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-accent btn-xs" style="width:100%;margin-top:8px;" onclick="AcademicOS.addTimetableSlot()">+ Add Slot</button>
+          </div>
+        ` : ''}
+      </section>
+
+      <!-- Upcoming Exams -->
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">Upcoming Exams</span>
+            <span class="attend-sub">GTU theory &amp; mid-semester timetable</span>
+          </div>
+        </div>
+
+        <div class="exam-list">
+          ${(sem.exams || []).length === 0 ? `<div class="attend-sub">No exams added for Sem ${semNum} yet.</div>` : (sem.exams || []).map(ex => {
+            const d = daysUntil(ex.date);
+            const badge = ex.done ? 'Done' : (d === 0 ? 'Today' : d > 0 ? `In ${d}d` : `${Math.abs(d)}d ago`);
+            return `
+              <div class="exam-row ${ex.done ? 'done' : ''}">
+                <div class="today-left" style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span class="today-subj">${esc(ex.title)}</span>
+                    <span class="pill-badge ${ex.done ? 'pill-ok' : d <= 7 ? 'pill-warn' : 'pill-ok'}">${badge}</span>
+                  </div>
+                  <span class="today-time">${esc(ex.date)} · ${esc(ex.time)}</span>
+                </div>
+                <div class="today-actions">
+                  <button type="button" class="mini-btn" onclick="AcademicOS.toggleExam('${esc(ex.id)}')">${ex.done ? 'Undo' : 'Mark Done'}</button>
+                  <div class="overflow-menu-wrap">
+                    <button type="button" class="icon-btn-sm overflow-trigger" onclick="this.nextElementSibling.classList.toggle('open')" aria-label="Exam actions">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="12" cy="19" r="1"></circle></svg>
+                    </button>
+                    <div class="overflow-dropdown">
+                      <button type="button" class="overflow-item text-danger" onclick="this.parentElement.classList.remove('open'); AcademicOS.removeExam('${esc(ex.id)}')">Delete Exam</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="term-grid-2" style="margin-top:10px;">
+          <div class="term-field" style="grid-column:span 2;">
+            <label for="newExamTitle">Add Exam Paper</label>
+            <input id="newExamTitle" class="input" placeholder="e.g. PPM Theory (70M)" />
+          </div>
+          <div class="term-field">
+            <label for="newExamDate">Exam Date</label>
+            <input id="newExamDate" type="date" class="input" />
+          </div>
+          <div class="term-field">
+            <label for="newExamTime">Time</label>
+            <input id="newExamTime" class="input" placeholder="10:30 AM" />
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" style="width:100%;margin-top:8px;" onclick="AcademicOS.addExam()">+ Add Exam</button>
+      </section>
+
+      <!-- Daily 11:30 AM Check-in -->
+      <section class="attend-card">
+        <div class="attend-head-row">
+          <div class="attend-title-group">
+            <span class="attend-title">11:30 AM Daily Check-in</span>
+            <span class="attend-sub">Offline Android reminder &amp; WhatsApp summary</span>
+          </div>
+        </div>
+        <div class="term-grid-2">
+          <div class="term-field">
+            <label for="remTimeInput">Reminder Time</label>
+            <input id="remTimeInput" type="time" class="input" value="${esc(state.reminderTime || '11:30')}" />
+          </div>
+          <div class="term-field" style="justify-content:flex-end;">
+            <button type="button" class="btn btn-accent btn-sm" style="height:42px;" onclick="AcademicOS.enableReminder()">Save Reminder</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="mini-btn" onclick="AcademicOS.testReminder()">Test Notification</button>
+          <button type="button" class="mini-btn" onclick="AcademicOS.pingWhatsAppSummary()">Send WhatsApp Summary</button>
+        </div>
+        <div id="notifStatusText" class="attend-sub" style="margin-top:8px"></div>
+      </section>
+    `;
+
+    const segmentContent = activeSegment === 'guardian' ? guardianHtml : (activeSegment === 'schedule' ? scheduleHtml : todayHtml);
+
     root.innerHTML = `
       <div class="attend-shell">
-        <!-- SEMESTER BAR & DATE-RANGE 75% GUARDIAN -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Attendance & 3-Year OS</span>
-              <span class="attend-sub">Active: ${esc(sem.label)} · Default Green · 75% Guardian</span>
-            </div>
-            <button type="button" class="mini-btn" onclick="App.openSettingsModal()">Change Sem in Settings ⚙️</button>
-          </div>
-
-          <!-- HOD CUSTOM DATE-RANGE SELECTOR -->
-          <div class="inline-form" style="margin-top:12px; padding-top:10px; align-items:center">
-            <div class="sem-pills">
-              <button type="button" class="sem-pill ${rangePreset === 'week' ? 'active' : ''}" onclick="AcademicOS.setPreset('week')">This Week</button>
-              <button type="button" class="sem-pill ${rangePreset === 'month' ? 'active' : ''}" onclick="AcademicOS.setPreset('month')">This Month</button>
-              <button type="button" class="sem-pill ${rangePreset === 'sem' ? 'active' : ''}" onclick="AcademicOS.setPreset('sem')">Full Sem</button>
-            </div>
-            <input id="rangeStartInput" type="date" class="inline-input" value="${esc(rStart)}" />
-            <span class="attend-sub">to</span>
-            <input id="rangeEndInput" type="date" class="inline-input" value="${esc(rEnd)}" />
-            <button type="button" class="mini-btn" onclick="AcademicOS.setCustomRange()">Apply Range</button>
-          </div>
-
-          <div class="attend-hero-grid">
-            <div class="attend-kpi">
-              <span class="attend-kpi-label">Range Attendance (${esc(rStart)} → ${esc(rEnd)})</span>
-              <span class="attend-kpi-val status-${overall.status}">${rangeStats.totalCon > 0 ? overall.pct.toFixed(1) + '%' : '—'}</span>
-              <span class="attend-kpi-hint">${rangeStats.totalAtt} / ${rangeStats.totalCon} attended · ${esc(overall.advice)}</span>
-            </div>
-            <div class="attend-kpi">
-              <span class="attend-kpi-label">Bunked in Range</span>
-              <span class="attend-kpi-val ${rangeStats.totalBunk > 0 ? 'status-warn' : 'status-ok'}">${rangeStats.totalBunk}</span>
-              <span class="attend-kpi-hint">Holidays/cancelled excluded</span>
-            </div>
-            <div class="attend-kpi">
-              <span class="attend-kpi-label">Next Exam</span>
-              <span class="attend-kpi-val">${nextExam ? (nextDays === 0 ? 'TODAY' : nextDays + 'd') : 'None'}</span>
-              <span class="attend-kpi-hint">${nextExam ? esc(nextExam.title) : 'Add exams below'}</span>
-            </div>
-          </div>
-        </section>
-
-        <!-- DAILY CHECK-IN (DEFAULT GREEN + MULTI-SELECT BACK-TO-BACK BUNK) -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Daily Lectures · ${esc(selectedDate)} (${selDayCode})</span>
-              <span class="attend-sub">Auto-Green as each lecture ends. Check boxes to bunk back-to-back with 1 note.</span>
-            </div>
-            <div class="today-actions">
-              <input type="date" class="inline-input" value="${esc(selectedDate)}" onchange="AcademicOS.setSelectedDate(this.value)" />
-              <button type="button" class="mini-btn" onclick="AcademicOS.markWholeDay('holiday')">Holiday</button>
-              <button type="button" class="mini-btn absent" onclick="AcademicOS.markWholeDay('bunk')">Whole Day Bunk</button>
-              <button type="button" class="mini-btn" onclick="AcademicOS.clearDayOverrides()">Reset Day</button>
-            </div>
-          </div>
-
-          ${selDayRec && selDayRec.wholeDay ? `
-            <div class="today-row" style="margin-top:10px">
-              <span class="pill-badge ${selDayRec.wholeDay === 'holiday' ? 'pill-ok' : 'pill-danger'}">
-                ${selDayRec.wholeDay === 'holiday' ? 'College Holiday (Excluded from Total)' : 'Whole Day Bunked: ' + esc(selDayRec.wholeDayNote || '')}
-              </span>
-              <button type="button" class="mini-btn" onclick="AcademicOS.clearDayOverrides()">Undo</button>
-            </div>
-          ` : `
-            <div class="today-list">
-              ${selSlots.length === 0 ? `<div class="attend-sub">No lectures scheduled for ${selDayCode}.</div>` : selSlots.map((slot, idx) => {
-                const ov = selDayRec && selDayRec.slots && selDayRec.slots[idx];
-                const ended = slotHasEnded(selectedDate, slot.time);
-                const status = ov ? ov.status : (ended ? 'present' : 'upcoming');
-                const note = ov && ov.note ? ov.note : '';
-                const checked = selectedSlots.has(idx);
-                return `
-                  <div class="today-row">
-                    <div style="display:flex;align-items:center;gap:10px;min-width:0">
-                      <input type="checkbox" ${checked ? 'checked' : ''} onchange="AcademicOS.toggleSlotSelect(${idx})" style="width:16px;height:16px;cursor:pointer" />
-                      <div class="today-left">
-                        <span class="today-time">${esc(slot.time)} ${slot.note ? '· ' + esc(slot.note) : ''}</span>
-                        <span class="today-subj">${esc(slot.subjectId)} ${note ? `<span class="attend-sub">— "${esc(note)}"</span>` : ''}</span>
-                      </div>
-                    </div>
-                    <div class="today-actions">
-                      <span class="pill-badge ${status === 'present' ? 'pill-ok' : status === 'bunk' ? 'pill-danger' : 'pill-warn'}">
-                        ${status === 'present' ? 'Green ✓' : status === 'bunk' ? 'Bunked' : status === 'cancelled' ? 'Cancelled' : 'Upcoming'}
-                      </span>
-                      <button type="button" class="mini-btn present" onclick="AcademicOS.setSlotStatus(${idx}, 'present')">✓</button>
-                      <button type="button" class="mini-btn absent" onclick="AcademicOS.setSlotStatus(${idx}, 'bunk', document.getElementById('bunkNoteInput').value)">Bunk</button>
-                      <button type="button" class="mini-btn" onclick="AcademicOS.setSlotStatus(${idx}, 'cancelled')">Cancel</button>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-
-            ${selSlots.length > 0 ? `
-              <div class="inline-form" style="align-items:center">
-                <input id="bunkNoteInput" class="inline-input" placeholder="Optional note (e.g. Gone out with friends to eat locho)" style="flex:1;min-width:220px" />
-                <button type="button" class="mini-btn absent" onclick="AcademicOS.bunkSelected()">Bunk Selected (${selectedSlots.size})</button>
-                <div class="sem-pills" style="width:100%">
-                  ${QUICK_CHIPS.map(c => `<button type="button" class="sem-pill" onclick="document.getElementById('bunkNoteInput').value='${esc(c)}'; AcademicOS.bunkSelected('${esc(c)}')">${esc(c)}</button>`).join('')}
-                </div>
-              </div>
-            ` : ''}
-          `}
-        </section>
-
-        <!-- PER-SUBJECT 75% GUARDIAN (COMPUTED OVER SELECTED RANGE) -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Subject 75% Guardian (${esc(rStart)} → ${esc(rEnd)})</span>
-              <span class="attend-sub">Exact attendance & safe bunk count for the selected date range</span>
-            </div>
-          </div>
-          <div class="subj-attend-grid">
-            ${subjects.length === 0 ? `<div class="attend-sub">No subjects added for Sem ${semNum} yet. Add your Sem ${semNum} subjects below.</div>` : subjects.map(s => {
-              const stRaw = rangeStats.subjStats[s.id] || { attended: 0, total: 0 };
-              const st = calc75Advice(stRaw.attended, stRaw.total);
-              const barColor = st.status === 'ok' ? 'var(--color-success)' : st.status === 'warn' ? 'var(--color-warning)' : 'var(--color-danger)';
-              return `
-                <div class="subj-attend-item">
-                  <div class="subj-attend-top">
-                    <span class="subj-attend-name">${esc(s.id)} <span class="attend-sub">(${stRaw.attended}/${stRaw.total})</span></span>
-                    <span class="pill-badge pill-${st.status}">${stRaw.total > 0 ? st.pct.toFixed(1) + '%' : '100%'}</span>
-                  </div>
-                  <div class="attend-bar-track">
-                    <div class="attend-bar-fill" style="width:${Math.min(100, st.pct)}%; background:${barColor}"></div>
-                    <div class="attend-bar-marker" title="75% Minimum"></div>
-                  </div>
-                  <div class="subj-attend-foot">
-                    <span>${esc(st.advice)}</span>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div class="inline-form">
-            <input id="newSubjId" class="inline-input" placeholder="Short (e.g. HRM)" style="width:110px" />
-            <input id="newSubjCode" class="inline-input" placeholder="GTU Code" style="width:115px" />
-            <input id="newSubjName" class="inline-input" placeholder="Full Subject Name" style="flex:1;min-width:150px" />
-            <button type="button" class="mini-btn" onclick="AcademicOS.addSubject()">+ Add Subject</button>
-          </div>
-        </section>
-
-        <!-- 11:30 AM REMINDER & PERMISSIONS + BUNK LOGBOOK -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Daily 11:30 AM Check-in & Notifications</span>
-              <span class="attend-sub">Works natively in Android APK (offline) or send summary to WhatsApp</span>
-            </div>
-          </div>
-          <div class="inline-form" style="border-top:none;padding-top:4px;align-items:center">
-            <input id="remTimeInput" type="time" class="inline-input" value="${esc(state.reminderTime || '11:30')}" />
-            <button type="button" class="mini-btn present" onclick="AcademicOS.enableReminder()">🔔 Enable Daily Reminder</button>
-            <button type="button" class="mini-btn" onclick="AcademicOS.testReminder()">Test Notification</button>
-            <button type="button" class="mini-btn" onclick="AcademicOS.pingWhatsAppSummary()">📲 Send Range Summary to WhatsApp</button>
-          </div>
-          <div id="notifStatusText" class="attend-sub" style="margin-top:8px"></div>
-        </section>
-
-        <!-- BUNK LOGBOOK -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Bunk & Notes Logbook (${rangeStats.bunkLog.length})</span>
-              <span class="attend-sub">Every bunked lecture and reason in this range</span>
-            </div>
-          </div>
-          <div class="today-list">
-            ${rangeStats.bunkLog.length === 0 ? `<div class="attend-sub">Zero bunks recorded in this date range!</div>` : rangeStats.bunkLog.slice(0, 25).map(b => `
-              <div class="today-row">
-                <div class="today-left">
-                  <span class="today-time">${esc(b.date)} · ${esc(b.time)}</span>
-                  <span class="today-subj">${esc(b.subjectId)} ${b.note ? `— "${esc(b.note)}"` : ''}</span>
-                </div>
-                <span class="pill-badge pill-danger">Bunked</span>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-
-        <!-- EXAMS & WEEKLY TIMETABLE -->
-        <section class="attend-card">
-          <div class="attend-head-row">
-            <div class="attend-title-group">
-              <span class="attend-title">Sem ${semNum} Term Dates, Exams & Weekly Timetable</span>
-              <span class="attend-sub">Update term dates & slots anytime for Sem 2–6</span>
-            </div>
-          </div>
-          <div class="inline-form" style="border-top:none;padding-top:4px;align-items:center">
-            <span class="attend-sub">Term Start:</span>
-            <input id="semStartInput" type="date" class="inline-input" value="${esc(sem.startDate || '')}" />
-            <span class="attend-sub">Term End:</span>
-            <input id="semEndInput" type="date" class="inline-input" value="${esc(sem.endDate || '')}" />
-            <button type="button" class="mini-btn" onclick="AcademicOS.updateSemDates()">Save Term Dates</button>
-          </div>
-
-          <div class="exam-list">
-            ${(sem.exams || []).map(ex => {
-              const d = daysUntil(ex.date);
-              const badge = ex.done ? 'Done ✓' : (d === 0 ? 'Today' : d > 0 ? `in ${d}d` : `${Math.abs(d)}d ago`);
-              return `
-                <div class="exam-row ${ex.done ? 'done' : ''}">
-                  <div class="today-left">
-                    <span class="today-time">${esc(ex.date)} · ${esc(ex.time)}</span>
-                    <span class="today-subj">${esc(ex.title)}</span>
-                  </div>
-                  <div class="today-actions">
-                    <span class="pill-badge ${ex.done ? 'pill-ok' : d <= 7 ? 'pill-warn' : 'pill-ok'}">${badge}</span>
-                    <button type="button" class="mini-btn" onclick="AcademicOS.toggleExam('${esc(ex.id)}')">${ex.done ? 'Undo' : 'Done'}</button>
-                    <button type="button" class="mini-btn absent" onclick="AcademicOS.removeExam('${esc(ex.id)}')">×</button>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          <div class="inline-form">
-            <input id="newExamTitle" class="inline-input" placeholder="Exam / Paper Title" style="flex:1;min-width:160px" />
-            <input id="newExamDate" type="date" class="inline-input" />
-            <input id="newExamTime" class="inline-input" placeholder="10:30 AM" style="width:120px" />
-            <button type="button" class="mini-btn" onclick="AcademicOS.addExam()">+ Add Exam</button>
-          </div>
-
-          <div class="tt-grid">
-            ${DAYS.map(day => {
-              const slots = (sem.timetable && sem.timetable[day]) ? sem.timetable[day] : [];
-              return `
-                <div class="tt-day-box">
-                  <div class="tt-day-title">${day}</div>
-                  ${slots.length === 0 ? `<div class="attend-sub">No classes</div>` : slots.map((sl, i) => `
-                    <div class="tt-slot-line">
-                      <span><strong>${esc(sl.subjectId)}</strong> · ${esc(sl.time)}</span>
-                      <button type="button" class="mini-btn" style="padding:1px 6px;font-size:11px" onclick="AcademicOS.removeTimetableSlot('${day}', ${i})">×</button>
-                    </div>
-                  `).join('')}
-                </div>
-              `;
-            }).join('')}
-          </div>
-          ${subjects.length > 0 ? `
-          <div class="inline-form">
-            <select id="ttDaySelect" class="inline-input">${DAYS.map(d => `<option value="${d}">${d}</option>`).join('')}</select>
-            <select id="ttSubjSelect" class="inline-input">${subjects.map(s => `<option value="${esc(s.id)}">${esc(s.id)}</option>`).join('')}</select>
-            <input id="ttTimeInput" class="inline-input" placeholder="07:00–08:00" style="width:120px" />
-            <input id="ttNoteInput" class="inline-input" placeholder="Faculty/Room" style="width:110px" />
-            <button type="button" class="mini-btn" onclick="AcademicOS.addTimetableSlot()">+ Add Slot</button>
-          </div>` : ''}
-        </section>
+        <div class="attend-subnav" role="tablist" aria-label="Attendance Sections">
+          <button type="button" class="attend-seg-btn ${activeSegment === 'today' ? 'active' : ''}" onclick="AcademicOS.setSegment('today')">Today</button>
+          <button type="button" class="attend-seg-btn ${activeSegment === 'guardian' ? 'active' : ''}" onclick="AcademicOS.setSegment('guardian')">75% Guardian</button>
+          <button type="button" class="attend-seg-btn ${activeSegment === 'schedule' ? 'active' : ''}" onclick="AcademicOS.setSegment('schedule')">Schedule</button>
+        </div>
+        ${segmentContent}
       </div>
     `;
   }
 
   return {
-    init, render, setSem, setPreset, setCustomRange, setSelectedDate,
+    init, render, setSem, setSegment, setTtDay, toggleTtEditMode, toggleAddSubjDrawer,
+    setPreset, setCustomRange, setSelectedDate, shiftSelectedDate,
     toggleSlotSelect, setSlotStatus, bunkSelected, markWholeDay, clearDayOverrides,
     updateSemDates, addSubject, addTimetableSlot, removeTimetableSlot,
     addExam, toggleExam, removeExam, enableReminder, testReminder, pingWhatsAppSummary

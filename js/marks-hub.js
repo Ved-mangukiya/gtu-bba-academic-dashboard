@@ -173,24 +173,33 @@ const MarksHub = (() => {
     let totalObtained = 0, totalMaxMarks = 0, weightedGpSum = 0, totalCreditsSum = 0, failCount = 0;
     let totalSemCredits = 0;
     let declaredSubsCount = 0;
+    let allComponentsDeclaredCount = 0;
+    let declaredObtained = 0, declaredMaxSum = 0;
 
     semSubs.forEach(s => {
       const res = calcSubjectMarks(s);
       totalObtained += res.totalScore;
       totalMaxMarks += res.maxMarks;
+      declaredObtained += res.declaredTotal || 0;
+      declaredMaxSum += res.declaredMax || 0;
       totalSemCredits += (s.credits || 4);
       if (res.hasAnyDeclared) {
         declaredSubsCount++;
         weightedGpSum += res.credits * res.gp;
         totalCreditsSum += res.credits;
       }
+      if (res.hasAllDeclared) allComponentsDeclaredCount++;
       if (res.hasAnyFailed) failCount++;
     });
 
-    const isComplete = declaredSubsCount === semSubs.length && semSubs.length > 0;
+    totalObtained = Math.round(totalObtained * 10) / 10;
+    declaredObtained = Math.round(declaredObtained * 10) / 10;
+
+    const isComplete = allComponentsDeclaredCount === semSubs.length && semSubs.length > 0 && declaredMaxSum === totalMaxMarks;
     // Pinpoint SPI: if all completed, calculated over totalSemCredits (20 for Sem 1); if in-progress, pacing over declared credits
     const spi = totalCreditsSum ? Math.round((weightedGpSum / totalCreditsSum) * 100) / 100 : 0;
     const overallPct = totalMaxMarks ? Math.round((totalObtained / totalMaxMarks) * 1000) / 10 : 0;
+    const declaredPct = declaredMaxSum ? Math.round((declaredObtained / declaredMaxSum) * 1000) / 10 : 0;
     // GTU Official Percentage Conversion Formula: Equivalent % = (SPI - 0.5) * 10 (applicable for SPI >= 5.0)
     const gtuEquivPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
 
@@ -210,7 +219,8 @@ const MarksHub = (() => {
     }
 
     return {
-      totalObtained, totalMaxMarks, overallPct, spi, gtuEquivPct, spiClass,
+      totalObtained, totalMaxMarks, overallPct, declaredObtained, declaredMaxSum, declaredPct,
+      spi, gtuEquivPct, spiClass,
       totalCreditsSum, totalSemCredits, weightedGpSum, failCount,
       declaredSubsCount, totalSubsCount: semSubs.length, isComplete
     };
@@ -341,13 +351,13 @@ const MarksHub = (() => {
       if (res.hasAnyFailed) {
         bannerEl.innerHTML = `
           <div class="card-backlog-banner">
-            ⚠️ <strong>Backlog Alert:</strong> GTU requires passing marks in each component individually! Below minimum in: ${res.failedComponents.join(' · ')}
+            <strong>Backlog Alert:</strong> Below minimum in ${res.failedComponents.join(' · ')}
           </div>
         `;
       } else if (res.hasAllDeclared && res.pass) {
         bannerEl.innerHTML = `
           <div class="card-passed-banner">
-            ✅ <strong>All Heads Passed:</strong> Internal Theory (${res.internalTotal}/30 ≥ 11), Practical (${res.practical}/${res.maxPractical} ≥ ${res.minPractical}), GTU Exam (${res.ese}/${res.maxEse} ≥ ${res.minEse}).
+            <strong>All Heads Passed:</strong> Internal (${res.internalTotal}/30 >= 11), Practical (${res.practical}/${res.maxPractical} >= ${res.minPractical}), ESE (${res.ese}/${res.maxEse} >= ${res.minEse}).
           </div>
         `;
       } else {
@@ -364,8 +374,8 @@ const MarksHub = (() => {
     if (esePassBadge) {
       esePassBadge.className = `component-pass-badge ${res.hasEseDeclared ? (res.isEseFailed ? 'badge-failed' : 'badge-passed') : ''}`;
       esePassBadge.innerHTML = res.hasEseDeclared
-        ? (res.isEseFailed ? `❌ Fail (${res.ese}/${res.maxEse})` : `✅ Pass (${res.ese}/${res.maxEse})`)
-        : `⏳ Pending · Min ${res.minEse} to pass`;
+        ? (res.isEseFailed ? `Fail (${res.ese}/${res.maxEse})` : `Pass (${res.ese}/${res.maxEse})`)
+        : `Pending · Min ${res.minEse}`;
     }
 
     const practWrap = cardEl.querySelector('.stepper-input-wrap[data-wrap-for="practical"]');
@@ -376,8 +386,8 @@ const MarksHub = (() => {
     if (practPassBadge) {
       practPassBadge.className = `component-pass-badge ${res.hasPracticalDeclared ? (res.isPracticalFailed ? 'badge-failed' : 'badge-passed') : ''}`;
       practPassBadge.innerHTML = res.hasPracticalDeclared
-        ? (res.isPracticalFailed ? `❌ Fail (${res.practical}/${res.maxPractical})` : `✅ Pass (${res.practical}/${res.maxPractical})`)
-        : `⏳ Pending · Min ${res.minPractical} to pass`;
+        ? (res.isPracticalFailed ? `Fail (${res.practical}/${res.maxPractical})` : `Pass (${res.practical}/${res.maxPractical})`)
+        : `Pending · Min ${res.minPractical}`;
     }
 
     const intWrap = cardEl.querySelector('.stepper-input-wrap[data-wrap-for="internal"]');
@@ -388,8 +398,8 @@ const MarksHub = (() => {
     if (intPassBadge) {
       intPassBadge.className = `component-pass-badge ${res.hasInternalDeclared ? (res.isInternalFailed ? 'badge-failed' : 'badge-passed') : ''}`;
       intPassBadge.innerHTML = res.hasInternalDeclared
-        ? (res.isInternalFailed ? `❌ Fail (${res.internalTotal}/${res.maxInternal})` : `✅ Pass (${res.internalTotal}/${res.maxInternal})`)
-        : `⏳ Pending · Min ${res.minInternal} to pass`;
+        ? (res.isInternalFailed ? `Fail (${res.internalTotal}/${res.maxInternal})` : `Pass (${res.internalTotal}/${res.maxInternal})`)
+        : `Pending · Min ${res.minInternal}`;
     }
 
     // 3. Internal Title Score
@@ -398,10 +408,21 @@ const MarksHub = (() => {
       internalTitle.textContent = `Internal Theory (${res.internalTotal} / ${res.maxInternal})`;
     }
 
-    // 4. Header Score summary
-    const headScore = cardEl.querySelector('.marks-sub-meta');
-    if (headScore) {
-      headScore.innerHTML = `<span>${App.esc(s.code)}</span> · <span>${res.credits} Credits</span> · <span>Score: <strong>${res.totalScore}/${res.maxMarks}</strong>${res.hasAllDeclared ? ` (${res.pct.toFixed(1)}%)` : (res.hasAnyDeclared ? ` · Declared: <strong>${res.declaredTotal}/${res.declaredMax}</strong> (${res.declaredPct.toFixed(1)}%)` : '')}</span>`;
+    // 4. Clean 3-row Header Score summary
+    const metaRight = cardEl.querySelector('.marks-head-row3-left');
+    if (metaRight) {
+      metaRight.innerHTML = res.hasAnyDeclared
+        ? `Declared: <strong>${res.declaredTotal}/${res.declaredMax}</strong> (${res.declaredPct.toFixed(1)}%)`
+        : `No components declared yet`;
+    }
+    const metaTotal = cardEl.querySelector('.marks-head-row3-right');
+    if (metaTotal) {
+      metaTotal.innerHTML = `Total: <strong>${res.totalScore}/${res.maxMarks}</strong>`;
+    }
+    const headBarFill = cardEl.querySelector('.marks-head-bar-fill');
+    if (headBarFill) {
+      const fillPct = res.maxMarks ? Math.min(100, Math.round((res.totalScore / res.maxMarks) * 100)) : 0;
+      headBarFill.style.width = `${fillPct}%`;
     }
 
     // 5. Footer Total & Percentage
@@ -437,15 +458,15 @@ const MarksHub = (() => {
         const gtuMid = Math.min(30, Math.round((rawMid * 0.75) * 10) / 10);
         midConvPill.classList.add('active');
         if (rawMid >= 40) {
-          midConvPill.innerHTML = `🌟 <strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (100% Full Score)`;
+          midConvPill.innerHTML = `<strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (Full Score)`;
         } else if (gtuMid < 11) {
-          midConvPill.innerHTML = `⚠️ <strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (< 11 Min Pass)`;
+          midConvPill.innerHTML = `<strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (Below 11 Min Pass)`;
         } else {
-          midConvPill.innerHTML = `⚡ <strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (× 0.75 · Scaled 40 ➔ 30)`;
+          midConvPill.innerHTML = `<strong>${rawMid} / 40</strong> Exam = <strong>${gtuMid} / 30</strong> GTU (x 0.75)`;
         }
       } else {
         midConvPill.classList.remove('active');
-        midConvPill.textContent = `College: 40 Marks ➔ GTU: 30 Marks (× 0.75)`;
+        midConvPill.textContent = `College: 40 Marks -> GTU: 30 Marks (x 0.75)`;
       }
     }
 
@@ -470,7 +491,7 @@ const MarksHub = (() => {
     const stats = calcOverallMarksStats();
     const data = d();
 
-    // 1. SPI Card
+    // 1. SPI Card (No duplicate GTU % string)
     const spiValEl = document.getElementById('summarySpiVal');
     const spiGradeEl = document.getElementById('summarySpiGrade');
     const spiTitleEl = document.getElementById('summarySpiTitle');
@@ -479,31 +500,38 @@ const MarksHub = (() => {
     if (spiValEl) spiValEl.textContent = stats.spi.toFixed(2);
     if (spiGradeEl) {
       if (stats.failCount > 0) {
-        spiGradeEl.textContent = `⚠️ Backlog (${stats.failCount} paper failed)`;
+        spiGradeEl.textContent = `Backlog (${stats.failCount})`;
       } else if (stats.spi > 0) {
-        spiGradeEl.textContent = `${stats.spiClass} · ${stats.gtuEquivPct.toFixed(1)}% GTU`;
+        spiGradeEl.textContent = stats.spiClass;
       } else {
-        spiGradeEl.textContent = `-- Grade · Pending`;
+        spiGradeEl.textContent = `Pending`;
       }
     }
     if (spiFootEl) {
       if (stats.spi >= 5.0) {
-        spiFootEl.innerHTML = `🎓 <strong>${stats.gtuEquivPct.toFixed(1)}% GTU Percentage</strong> · (SPI - 0.5) × 10`;
+        spiFootEl.innerHTML = `<strong>${stats.gtuEquivPct.toFixed(1)}%</strong> GTU Equiv. · ${stats.totalSemCredits} Credits`;
       } else {
-        spiFootEl.textContent = `GTU Formula · 20 Credits`;
+        spiFootEl.textContent = `GTU Formula · ${stats.totalSemCredits} Credits`;
       }
     }
 
-    // 2. Total Marks Card
+    // 2. Declared Marks Tile (Explicitly differentiates declared vs total sem marks)
     const totalMarksEl = document.getElementById('summaryTotalMarksVal');
     const pctValEl = document.getElementById('summaryPctVal');
     const passStatusEl = document.getElementById('summaryPassStatus');
-    if (totalMarksEl) totalMarksEl.textContent = `${stats.totalObtained} / ${stats.totalMaxMarks}`;
-    if (pctValEl) pctValEl.textContent = `${stats.overallPct.toFixed(1)}%`;
+    const showDeclared = stats.declaredMaxSum > 0 && !stats.isComplete;
+    if (totalMarksEl) {
+      totalMarksEl.textContent = showDeclared
+        ? `${stats.declaredObtained} / ${stats.declaredMaxSum}`
+        : `${stats.totalObtained} / ${stats.totalMaxMarks}`;
+    }
+    if (pctValEl) {
+      pctValEl.textContent = `${(showDeclared ? stats.declaredPct : stats.overallPct).toFixed(1)}%`;
+    }
     if (passStatusEl) {
       passStatusEl.textContent = stats.failCount === 0
-        ? (stats.isComplete ? '🟢 All Papers Passing' : `🟢 Pacing (${stats.declaredSubsCount}/${stats.totalSubsCount} Declared)`)
-        : `🔴 ${stats.failCount} Paper(s) Require Re-attempt`;
+        ? (showDeclared ? `${stats.totalObtained} / ${stats.totalMaxMarks} total sem` : 'All Papers Passing')
+        : `${stats.failCount} Paper(s) Below Min`;
     }
 
     // 3. Multi-Semester CGPA Card & Table
@@ -512,12 +540,7 @@ const MarksHub = (() => {
     const cgpaFootEl = document.getElementById('summaryCgpaFoot');
     if (cgpaValEl) cgpaValEl.textContent = cgpaStats.cgpa.toFixed(2);
     if (cgpaFootEl) {
-      const cgpaPct = cgpaStats.cgpa >= 5.0 ? ((cgpaStats.cgpa - 0.5) * 10).toFixed(1) : null;
-      if (cgpaPct !== null) {
-        cgpaFootEl.innerHTML = `🎓 <strong>${cgpaPct}% GTU Percentage</strong> · (CGPA - 0.5) × 10`;
-      } else {
-        cgpaFootEl.textContent = `Cumulative Performance`;
-      }
+      cgpaFootEl.textContent = `Cumulative Performance`;
     }
 
     // 4. Target Engine Suggestion Box
@@ -619,15 +642,15 @@ const MarksHub = (() => {
 
     const avgIntPct = Math.round(((avgIntPrPct4 + avgIntPrPct2) / 2) * 100);
     if (intValEl) intValEl.textContent = `${avgIntPct}% Avg`;
-    if (intSubEl) intSubEl.textContent = avgIntPct >= targetPct ? '🟢 Safe Internals' : `⚠️ Aim >${targetPct}%`;
+    if (intSubEl) intSubEl.textContent = avgIntPct >= targetPct ? 'Safe Internals' : `Aim >${targetPct}%`;
 
     if (suggBox) {
       const currStats = calcOverallMarksStats();
       let statusMsg = '';
       if (currStats.spi >= targetSpi && currStats.totalObtained > 0) {
-        statusMsg = `🎉 Sem ${activeMarksSem} SPI of <strong>${currStats.spi.toFixed(2)}</strong> meets your <strong>${targetDetails.grade}</strong> target (<strong>${targetSpi.toFixed(2)} SPI</strong>).`;
+        statusMsg = `Sem ${activeMarksSem} SPI of <strong>${currStats.spi.toFixed(2)}</strong> meets your <strong>${targetDetails.grade}</strong> target (<strong>${targetSpi.toFixed(2)} SPI</strong>).`;
       } else {
-        statusMsg = `🎯 To reach <strong>${targetDetails.grade} Grade (${targetSpi.toFixed(1)} SPI · ${targetPct}%)</strong>, score approx. <strong>${ese4Needed}/70</strong> in 4-Credit & <strong>${ese2Needed}/50</strong> in 2-Credit ESE papers.`;
+        statusMsg = `To reach <strong>${targetDetails.grade} (${targetSpi.toFixed(1)} SPI · ${targetPct}%)</strong>, score approx. <strong>${ese4Needed}/70</strong> in 4-Credit &amp; <strong>${ese2Needed}/50</strong> in 2-Credit ESE papers.`;
       }
       suggBox.innerHTML = `<div>${statusMsg}</div>`;
     }
@@ -726,30 +749,27 @@ const MarksHub = (() => {
             const icon = App.getSubjectIcon(s.code, s.colorIndex || 0);
             const esc = App.esc;
             const isOpen = expandedMarksSubs.has(s.id);
+            const fillPct = res.maxMarks ? Math.min(100, Math.round((res.totalScore / res.maxMarks) * 100)) : 0;
 
             return `
               <div class="marks-subject-card ${isOpen ? 'open' : ''}" data-sub-id="${s.id}">
-                <div class="marks-card-head" onclick="MarksHub.toggleMarksSubject('${s.id}')">
-                  <div class="marks-head-info">
+                <div class="marks-card-head marks-card-head-3row" onclick="MarksHub.toggleMarksSubject('${s.id}')">
+                  <div class="marks-head-row1">
                     <div class="marks-sub-icon">${icon}</div>
-                    <div class="marks-head-text">
-                      <h3 class="marks-sub-name">${esc(s.name)}</h3>
-                      <div class="marks-sub-meta">
-                        <span>${esc(s.code)}</span> · <span>${res.credits} Credits</span> · <span>Score: <strong>${res.totalScore}/${res.maxMarks}</strong>${res.hasAllDeclared ? ` (${res.pct.toFixed(1)}%)` : (res.hasAnyDeclared ? ` · Declared: <strong>${res.declaredTotal}/${res.declaredMax}</strong> (${res.declaredPct.toFixed(1)}%)` : '')}</span>
-                      </div>
-                    </div>
+                    <h3 class="marks-sub-name">${esc(s.name)}</h3>
+                    <span class="grade-badge-pill grade-${res.hasAnyFailed ? 'FF' : (res.grade === '--' ? 'pending' : res.grade)}">${res.grade}${res.gp ? ` · ${res.gp}` : ''}</span>
                   </div>
-                  <div class="marks-head-right">
-                    <div class="marks-head-status">
-                      <span class="grade-badge-pill grade-${res.hasAnyFailed ? 'FF' : (res.grade === '--' ? 'pending' : res.grade)}">${res.grade}${res.gp ? ` (${res.gp})` : ''}</span>
-                      <span class="pass-fail-text ${res.hasAnyFailed ? 'text-fail' : (res.hasAllDeclared ? 'text-pass' : (res.hasAnyDeclared ? 'text-ontrack' : 'text-pending'))}">
-                        ${res.hasAnyFailed ? 'BACKLOG' : (res.hasAllDeclared ? 'PASS' : (res.hasAnyDeclared ? 'ON TRACK' : 'PENDING'))}
-                      </span>
-                    </div>
-                    <span class="marks-chevron">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  <div class="marks-head-row2">
+                    <span class="marks-sub-meta">${esc(s.code)} · ${res.credits} Cr</span>
+                    <span class="pass-fail-text ${res.hasAnyFailed ? 'text-fail' : (res.hasAllDeclared ? 'text-pass' : (res.hasAnyDeclared ? 'text-ontrack' : 'text-pending'))}">
+                      ${res.hasAnyFailed ? 'BACKLOG' : (res.hasAllDeclared ? 'PASS' : (res.hasAnyDeclared ? 'ON TRACK' : 'PENDING'))}
                     </span>
                   </div>
+                  <div class="marks-head-row3">
+                    <span class="marks-head-row3-left">${res.hasAnyDeclared ? `Declared: <strong>${res.declaredTotal}/${res.declaredMax}</strong> (${res.declaredPct.toFixed(1)}%)` : 'No components entered'}</span>
+                    <span class="marks-head-row3-right tabular-nums">Total: <strong>${res.totalScore}/${res.maxMarks}</strong></span>
+                  </div>
+                  <div class="marks-head-bar-track"><div class="marks-head-bar-fill" style="width:${fillPct}%"></div></div>
                 </div>
 
                 <div class="marks-card-body">
@@ -758,18 +778,18 @@ const MarksHub = (() => {
                     <div class="card-backlog-banner-wrap">
                       ${res.hasAnyFailed ? `
                         <div class="card-backlog-banner">
-                          ⚠️ <strong>Backlog Alert:</strong> GTU requires passing marks in each component individually! Below minimum in: ${res.failedComponents.join(' · ')}
+                          <strong>Backlog Alert:</strong> Below minimum in ${res.failedComponents.join(' · ')}
                         </div>
                       ` : (res.hasAllDeclared && res.pass ? `
                         <div class="card-passed-banner">
-                          ✅ <strong>All Heads Passed:</strong> Internal Theory (${res.internalTotal}/30 ≥ 11), Practical (${res.practical}/${res.maxPractical} ≥ ${res.minPractical}), GTU Exam (${res.ese}/${res.maxEse} ≥ ${res.minEse}).
+                          <strong>All Heads Passed:</strong> Internal (${res.internalTotal}/30 >= 11), Practical (${res.practical}/${res.maxPractical} >= ${res.minPractical}), ESE (${res.ese}/${res.maxEse} >= ${res.minEse}).
                         </div>
                       ` : '')}
                     </div>
 
                     <!-- Clean Progressive Advice Disclosure Button -->
                     <div class="advice-toggle-row" onclick="MarksHub.toggleSubjectAdvice('${s.id}')">
-                      <span class="advice-toggle-label">💡 View Target Strategy & Guidance</span>
+                      <span class="advice-toggle-label">View Target Strategy &amp; Guidance</span>
                       <span class="advice-toggle-chev" id="chevAdvice_${s.id}">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
                       </span>
@@ -784,7 +804,7 @@ const MarksHub = (() => {
                         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                           <span class="internal-title">Internal Theory (${res.internalTotal} / ${res.maxInternal})</span>
                           <span class="component-pass-badge ${res.hasInternalDeclared ? (res.isInternalFailed ? 'badge-failed' : 'badge-passed') : ''}" data-pass-for="internal">
-                            ${res.hasInternalDeclared ? (res.isInternalFailed ? `❌ Fail (${res.internalTotal}/${res.maxInternal})` : `✅ Pass (${res.internalTotal}/${res.maxInternal})`) : `⏳ Pending · Min ${res.minInternal} to pass`}
+                            ${res.hasInternalDeclared ? (res.isInternalFailed ? `Fail (${res.internalTotal}/${res.maxInternal})` : `Pass (${res.internalTotal}/${res.maxInternal})`) : `Pending · Min ${res.minInternal}`}
                           </span>
                         </div>
                         <label class="switch-toggle-wrap" title="Toggle Lumpsum vs Breakdown mode">
@@ -802,7 +822,7 @@ const MarksHub = (() => {
                           </div>
                           <div class="stepper-input-wrap ${res.hasInternalDeclared && res.isInternalFailed ? 'internal-failed-wrap' : (res.hasInternalDeclared ? 'internal-passed-wrap' : '')}" data-wrap-for="internal">
                             <button type="button" class="stepper-btn stepper-minus" onclick="App.stepMarksInput('${s.id}', 'internalLumpsum', -1)" title="Decrease Internal Total" aria-label="Decrease Internal">−</button>
-                            <input type="number" class="marks-num-input" data-field="internalLumpsum" min="0" max="${res.maxInternal}" placeholder="0–${res.maxInternal}"
+                            <input type="number" inputmode="decimal" class="marks-num-input" data-field="internalLumpsum" min="0" max="${res.maxInternal}" placeholder="0–${res.maxInternal}"
                                    value="${(m.internalLumpsum !== null && m.internalLumpsum !== undefined) ? m.internalLumpsum : ''}"
                                    oninput="App.onMarksInput('${s.id}', 'internalLumpsum', this.value)" />
                             <button type="button" class="stepper-btn stepper-plus" onclick="App.stepMarksInput('${s.id}', 'internalLumpsum', 1)" title="Increase Internal Total" aria-label="Increase Internal">+</button>
@@ -823,7 +843,7 @@ const MarksHub = (() => {
                             </div>
                             <div class="stepper-input-wrap ${res.hasInternalDeclared && res.isInternalFailed ? 'internal-failed-wrap' : (res.hasInternalDeclared ? 'internal-passed-wrap' : '')}">
                               <button type="button" class="stepper-btn stepper-minus" onclick="App.stepMarksInput('${s.id}', 'internalMid', -1)" title="Decrease Internal Exam" aria-label="Decrease Internal Exam">−</button>
-                              <input type="number" class="marks-num-input" data-field="internalMid" min="0" max="40" step="0.5" placeholder="0–40"
+                              <input type="number" inputmode="decimal" class="marks-num-input" data-field="internalMid" min="0" max="40" step="0.5" placeholder="0–40"
                                      value="${rawMidVal !== null && rawMidVal !== undefined ? rawMidVal : ''}"
                                      oninput="App.onMarksInput('${s.id}', 'internalMid', this.value)" />
                               <button type="button" class="stepper-btn stepper-plus" onclick="App.stepMarksInput('${s.id}', 'internalMid', 1)" title="Increase Internal Exam" aria-label="Increase Internal Exam">+</button>
@@ -832,13 +852,13 @@ const MarksHub = (() => {
                               <span class="mid-conv-pill ${hasMidVal ? 'active' : ''}">
                                 ${hasMidVal
                                   ? (rawMidVal >= 40
-                                      ? `🌟 <strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (100% Full Score)`
+                                      ? `<strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (Full Score)`
                                       : (gtuMidVal < 11
-                                          ? `⚠️ <strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (< 11 Min Pass)`
-                                          : `⚡ <strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (× 0.75 · Scaled 40 ➔ 30)`
+                                          ? `<strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (Below 11 Min Pass)`
+                                          : `<strong>${rawMidVal}/40</strong> Exam = <strong>${gtuMidVal}/30</strong> GTU (x 0.75)`
                                         )
                                     )
-                                  : `College: 40 Marks ➔ GTU: 30 Marks (× 0.75 · Min 15/40 to pass)`
+                                  : `College: 40 Marks -> GTU: 30 Marks (x 0.75 · Min 15/40)`
                                 }
                               </span>
                             </div>
@@ -854,12 +874,12 @@ const MarksHub = (() => {
                         <div class="field-label-row">
                           <label class="field-label">Practical / Project <span class="mid-college-tag">${res.credits === 4 ? 'Unit 5 · / 50' : 'Unit 3 · / 20'}</span></label>
                           <span class="component-pass-badge ${res.hasPracticalDeclared ? (res.isPracticalFailed ? 'badge-failed' : 'badge-passed') : ''}" data-pass-for="practical">
-                            ${res.hasPracticalDeclared ? (res.isPracticalFailed ? `❌ Fail (${res.practical}/${res.maxPractical})` : `✅ Pass (${res.practical}/${res.maxPractical})`) : `⏳ Pending · Min ${res.minPractical} to pass`}
+                            ${res.hasPracticalDeclared ? (res.isPracticalFailed ? `Fail (${res.practical}/${res.maxPractical})` : `Pass (${res.practical}/${res.maxPractical})`) : `Pending · Min ${res.minPractical}`}
                           </span>
                         </div>
                         <div class="stepper-input-wrap ${res.hasPracticalDeclared && res.isPracticalFailed ? 'pract-failed-wrap' : (res.hasPracticalDeclared ? 'pract-passed-wrap' : '')}" data-wrap-for="practical">
                           <button type="button" class="stepper-btn stepper-minus" onclick="App.stepMarksInput('${s.id}', 'practical', -1)" title="Decrease Practical" aria-label="Decrease Practical">−</button>
-                          <input type="number" class="marks-num-input" data-field="practical" min="0" max="${res.maxPractical}" placeholder="0–${res.maxPractical}"
+                          <input type="number" inputmode="decimal" class="marks-num-input" data-field="practical" min="0" max="${res.maxPractical}" placeholder="0–${res.maxPractical}"
                                  value="${(m.practical !== null && m.practical !== undefined) ? m.practical : ''}"
                                  oninput="App.onMarksInput('${s.id}', 'practical', this.value)" />
                           <button type="button" class="stepper-btn stepper-plus" onclick="App.stepMarksInput('${s.id}', 'practical', 1)" title="Increase Practical" aria-label="Increase Practical">+</button>
@@ -869,12 +889,12 @@ const MarksHub = (() => {
                         <div class="field-label-row">
                           <label class="field-label">GTU Exam <span class="mid-college-tag">${res.credits === 4 ? '/ 70' : '/ 50'}</span></label>
                           <span class="component-pass-badge ${res.hasEseDeclared ? (res.isEseFailed ? 'badge-failed' : 'badge-passed') : ''}" data-pass-for="ese">
-                            ${res.hasEseDeclared ? (res.isEseFailed ? `❌ Fail (${res.ese}/${res.maxEse})` : `✅ Pass (${res.ese}/${res.maxEse})`) : `⏳ Pending · Min ${res.minEse} to pass`}
+                            ${res.hasEseDeclared ? (res.isEseFailed ? `Fail (${res.ese}/${res.maxEse})` : `Pass (${res.ese}/${res.maxEse})`) : `Pending · Min ${res.minEse}`}
                           </span>
                         </div>
                         <div class="stepper-input-wrap ${res.hasEseDeclared && res.isEseFailed ? 'ese-failed-wrap' : (res.hasEseDeclared ? 'ese-passed-wrap' : '')}" data-wrap-for="ese">
                           <button type="button" class="stepper-btn stepper-minus" onclick="App.stepMarksInput('${s.id}', 'ese', -1)" title="Decrease ESE" aria-label="Decrease ESE">−</button>
-                          <input type="number" class="marks-num-input" data-field="ese" min="0" max="${res.maxEse}" placeholder="0–${res.maxEse}"
+                          <input type="number" inputmode="decimal" class="marks-num-input" data-field="ese" min="0" max="${res.maxEse}" placeholder="0–${res.maxEse}"
                                  value="${(m.ese !== null && m.ese !== undefined) ? m.ese : ''}"
                                  oninput="App.onMarksInput('${s.id}', 'ese', this.value)" />
                           <button type="button" class="stepper-btn stepper-plus" onclick="App.stepMarksInput('${s.id}', 'ese', 1)" title="Increase ESE" aria-label="Increase ESE">+</button>
@@ -888,7 +908,7 @@ const MarksHub = (() => {
                         <span class="total-pct-val ${res.hasAnyFailed ? 'text-fail' : ''}">${res.pct.toFixed(1)}%</span>
                       </div>
                       <button class="btn btn-accent btn-sm" onclick="App.saveSubjectMarks('${s.id}')">
-                        💾 Save Marks
+                        Save Marks
                       </button>
                     </div>
                   </div>
