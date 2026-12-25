@@ -55,7 +55,8 @@ const PdfTracker = (() => {
       elBtnRemove.style.display = (p.pdfDriveUrl || p.pdfFileName) ? 'inline-block' : 'none';
     }
 
-    modal.classList.add('show');
+    if (typeof App.openModal === 'function') App.openModal('attachPdfModal');
+    else modal.classList.add('show');
     if (elDriveUrl) {
       setTimeout(() => elDriveUrl.focus(), 100);
     }
@@ -176,7 +177,7 @@ const PdfTracker = (() => {
       return;
     }
 
-    const pNum = u.parts.length + 1;
+    const pNum = u.parts.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0) + 1;
     u.parts.push({
       id: 'id_' + Math.random().toString(36).substr(2, 9) + Date.now().toString(36),
       number: pNum,
@@ -363,7 +364,7 @@ const PdfTracker = (() => {
                     <span class="practical-presets-label">Quick Presets:</span>
                     <div class="practical-presets-chips">
                       ${presets.map(task => `
-                        <button type="button" class="preset-task-chip" onclick="PdfTracker.addPracticalPreset('${subId}','${u.id}','${App.esc(task)}')">
+                        <button type="button" class="preset-task-chip" data-sub-id="${App.esc(subId)}" data-unit-id="${App.esc(u.id)}" data-task="${App.esc(task)}">
                           + ${App.esc(task)}
                         </button>
                       `).join('')}
@@ -395,6 +396,14 @@ const PdfTracker = (() => {
         </div>
       </div>
     `;
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (e) => {
+      const chip = e.target.closest('.preset-task-chip');
+      if (!chip || !chip.dataset.task) return;
+      addPracticalPreset(chip.dataset.subId, chip.dataset.unitId, chip.dataset.task);
+    });
   }
 
   return {

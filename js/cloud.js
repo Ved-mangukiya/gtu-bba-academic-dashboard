@@ -17,6 +17,7 @@ const Cloud = (() => {
 
   const REST_ENDPOINT = "https://bba-pdf-tracker-default-rtdb.firebaseio.com/pdf_tracker.json";
   const ROLLING_BACKUP_KEY = "gtu_bba_rolling_backups_v1";
+  const DIRTY_TS_KEY = "gtu_bba_pdf_dirty_ts";
 
   let db = null;
   let isRemoteUpdate = false;
@@ -25,9 +26,22 @@ const Cloud = (() => {
   let onlineResolved = false;
   let _onDataReceived = null;
   let _saveDebounceTimer = null;
+  let _pendingData = null;
   let _dataRef = null;
   let _infoRef = null;
   let _pollInterval = null;
+
+  function markDirty(ts) {
+    try { localStorage.setItem(DIRTY_TS_KEY, String(ts)); } catch (_) {}
+  }
+
+  function clearDirty() {
+    try { localStorage.removeItem(DIRTY_TS_KEY); } catch (_) {}
+  }
+
+  function getDirtyTs() {
+    try { return parseInt(localStorage.getItem(DIRTY_TS_KEY) || '0', 10) || 0; } catch (_) { return 0; }
+  }
 
   function recordRollingBackup(dataObj) {
     try {
@@ -83,10 +97,20 @@ const Cloud = (() => {
 
       const subs = cloudData ? ensureArray(cloudData.subjects) : [];
       if (subs.length > 0) {
+        const localDirtyTs = getDirtyTs();
+        const cloudTs = Number((cloudData && cloudData._updatedAt) || 0);
+        if (localDirtyTs > cloudTs) {
+          const local = loadData();
+          if (local && Array.isArray(local.subjects) && local.subjects.length) {
+            save(local);
+          }
+          return true;
+        }
         const cloudCanonical = getCanonicalJSON(cloudData);
         // Suppress self-echo if saved locally recently with identical data
         const isRecentLocalSave = (Date.now() - lastLocalSaveTime) < 3000;
         if (cloudCanonical && cloudCanonical !== lastSavedCanonical && !isRecentLocalSave) {
+          clearDirty();
           lastSavedCanonical = cloudCanonical;
           isRemoteUpdate = true;
           if (typeof _onDataReceived === 'function') {
@@ -187,9 +211,19 @@ const Cloud = (() => {
           const cloudData = snapshot.val();
           const subs = cloudData ? ensureArray(cloudData.subjects) : [];
           if (subs.length > 0) {
+            const localDirtyTs = getDirtyTs();
+            const cloudTs = Number((cloudData && cloudData._updatedAt) || 0);
+            if (localDirtyTs > cloudTs) {
+              const local = loadData();
+              if (local && Array.isArray(local.subjects) && local.subjects.length) {
+                save(local);
+              }
+              return;
+            }
             const cloudCanonical = getCanonicalJSON(cloudData);
             const isRecentLocalSave = (Date.now() - lastLocalSaveTime) < 3000;
             if (cloudCanonical && cloudCanonical !== lastSavedCanonical && !isRecentLocalSave) {
+              clearDirty();
               lastSavedCanonical = cloudCanonical;
               isRemoteUpdate = true;
               try {
@@ -220,51 +254,79 @@ const Cloud = (() => {
     // Safety guard: never push an empty subjects array over cloud state
     if (!data || !Array.isArray(data.subjects) || data.subjects.length === 0) return;
 
+    const now = Date.now();
+    data._updatedAt = now;
+
     // 1. Optimistic Local Save + Rolling Backup Checkpoint (0ms)
     saveData(data);
     recordRollingBackup(data);
+    markDirty(now);
     lastSavedCanonical = getCanonicalJSON(data);
-    lastLocalSaveTime = Date.now();
+    lastLocalSaveTime = now;
+    _pendingData = null;
 
-      // 2. Push immediately via REST (fastest & most reliable)
-      if (!isRemoteUpdate) {
-        updateStatus('syncing', 'Syncing...');
-        pushToCloudREST(data).then((ok) => {
-          if (!ok && !db) {
-            updateStatus('offline', 'Local Saved · Offline');
-            if (typeof onError === 'function') onError(new Error('REST sync failed'));
-          }
-        });
+    if (isRemoteUpdate) return;
+    updateStatus('syncing', 'Syncing...');
 
-      // 3. Also push via Firebase SDK if connected
-      if (db) {
-        if (Array.isArray(data.trash) && data.trash.length === 0) {
-          try { db.ref('pdf_tracker/trash').remove(); } catch (_) {}
-        }
-        db.ref('pdf_tracker').set(data)
-          .then(() => {
-            onlineResolved = true;
-            updateStatus('online', 'Cloud Synced ✓');
-          })
-          .catch((err) => {
-            console.warn('Firebase SDK save fallback to REST:', err.message);
-          });
-      }
+    const onOk = () => {
+      clearDirty();
+      onlineResolved = true;
+      updateStatus('online', 'Cloud Synced ✓');
+    };
+    const onFail = (err) => {
+      updateStatus('offline', 'Local Saved · Offline');
+      if (typeof onError === 'function') onError(err);
+    };
+
+    // Single authoritative push path to prevent concurrent REST + SDK double-write races
+    if (db && onlineResolved) {
+      db.ref('pdf_tracker').set(data).then(onOk).catch(() => {
+        pushToCloudREST(data).then(ok => ok ? onOk() : onFail(new Error('Sync failed')));
+      });
+    } else {
+      pushToCloudREST(data).then(ok => ok ? onOk() : onFail(new Error('REST sync failed')));
+    }
+  }
+
+  function flushPending() {
+    if (_saveDebounceTimer) {
+      clearTimeout(_saveDebounceTimer);
+      _saveDebounceTimer = null;
+    }
+    if (_pendingData) {
+      save(_pendingData);
+    } else if (getDirtyTs() > 0 && navigator.onLine) {
+      const local = loadData();
+      if (local && Array.isArray(local.subjects) && local.subjects.length) save(local);
     }
   }
 
   // Throttled / Debounced Cloud Save for frequent keystrokes
   function saveDebounced(data, delay = 500, onError) {
+    const now = Date.now();
+    data._updatedAt = now;
     saveData(data);
+    markDirty(now);
+    _pendingData = data;
     lastSavedCanonical = getCanonicalJSON(data);
-    lastLocalSaveTime = Date.now();
+    lastLocalSaveTime = now;
     if (_saveDebounceTimer) clearTimeout(_saveDebounceTimer);
     _saveDebounceTimer = setTimeout(() => {
       save(data, onError);
     }, delay);
   }
 
-  return { init, save, saveDebounced, syncNow, getCanonicalJSON };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', flushPending);
+    window.addEventListener('pagehide', flushPending);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPending();
+      });
+    }
+  }
+
+  return { init, save, saveDebounced, syncNow, flushPending, getCanonicalJSON };
 })();
 
 if (typeof window !== 'undefined') {

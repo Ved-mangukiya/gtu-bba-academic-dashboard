@@ -583,6 +583,27 @@
               </button>
             </div>
 
+            <div class="settings-item-row" onclick="App.toggleSettingsSubView('subViewRollingBackups'); App.renderRollingBackups();">
+              <div class="settings-item-left">
+                <span class="settings-item-icon">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                </span>
+                <div class="settings-item-text">
+                  <span class="settings-item-title">Local Safety Snapshots</span>
+                  <span class="settings-item-sub">Restore any of the last 5 auto-saved checkpoints</span>
+                </div>
+              </div>
+              <div class="settings-item-right">
+                <span class="settings-badge-pill" id="backupRingCount">0 saved</span>
+                <span class="settings-chevron-right" id="chevRollingBackups">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                </span>
+              </div>
+            </div>
+            <div class="settings-sub-drawer" id="subViewRollingBackups" style="display:none;">
+              <div id="rollingBackupList"></div>
+            </div>
+
             <div class="settings-item-row" onclick="App.exportData()">
               <div class="settings-item-left">
                 <span class="settings-item-icon">
@@ -778,6 +799,13 @@
       <div class="field-stacked">
         <label for="newSubCode" class="field-stacked-label">Subject Code</label>
         <input type="text" id="newSubCode" class="input" placeholder="e.g. S1-MM" />
+      </div>
+      <div class="field-stacked">
+        <label for="newSubCredits" class="field-stacked-label">Credits &amp; Evaluation Scheme</label>
+        <select id="newSubCredits" class="input" onchange="const u=document.getElementById('newSubUnits'); if(u) u.value = this.value==='2'?'3':'5';">
+          <option value="4" selected>4 Credits (150 Marks · 70 ESE + 50 Prac + 30 Int)</option>
+          <option value="2">2 Credits (100 Marks · 50 ESE + 20 Prac + 30 Int)</option>
+        </select>
       </div>
       <div class="field-stacked">
         <label for="newSubUnits" class="field-stacked-label">Number of Units</label>
@@ -1026,8 +1054,8 @@
           <div class="sim-presets-row">
             <span class="sim-preset-label">Presets:</span>
             <button class="sim-preset-btn" onclick="App.setSimulatorPreset('aa')">🌟 10.0 SPI (AA)</button>
-            <button class="sim-preset-btn active" onclick="App.setSimulatorPreset('ab')">🎯 8.5 SPI (AB)</button>
-            <button class="sim-preset-btn" onclick="App.setSimulatorPreset('bb')">📈 7.5 SPI (BB)</button>
+            <button class="sim-preset-btn active" onclick="App.setSimulatorPreset('ab')">🎯 9.0 SPI (AB)</button>
+            <button class="sim-preset-btn" onclick="App.setSimulatorPreset('bb')">📈 8.0 SPI (BB)</button>
             <button class="sim-preset-btn" onclick="App.setSimulatorPreset('pass_edge')">⚠️ Pass (DD)</button>
           </div>
 
@@ -1089,11 +1117,11 @@
           <div class="sim-result-box">
             <div class="sim-result-left">
               <span class="sim-result-label">Calculated SPI</span>
-              <span class="sim-spi-val" id="simResultSpi">8.50</span>
+              <span class="sim-spi-val" id="simResultSpi">9.00</span>
             </div>
             <div class="sim-result-right">
               <span class="sim-result-title">Weighted Calculation:</span>
-              <div class="sim-formula-text" id="simResultFormula">(4 × 36 + 2 × 18) ÷ 20 Credits = <strong>8.50 SPI</strong></div>
+              <div class="sim-formula-text" id="simResultFormula">(4 × 36 + 2 × 18) ÷ 20 Credits = <strong>9.00 SPI</strong></div>
               <span class="sim-degree-tag">Result: Distinction (AB Grade)</span>
             </div>
           </div>

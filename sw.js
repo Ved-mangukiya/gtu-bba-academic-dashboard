@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gtu-bba-os-v3';
+const CACHE_NAME = 'gtu-bba-os-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -34,16 +34,33 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || e.request.url.includes('firebaseio.com')) return;
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  if (url.hostname.includes('firebaseio.com') || (url.hostname.includes('googleapis.com') && !url.hostname.includes('fonts.'))) return;
+
+  if (e.request.mode === 'navigate') {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put('./index.html', res.clone())).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
   e.respondWith(
-    fetch(e.request)
-      .then((res) => {
-        if (res && res.ok && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, clone)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(e.request))
+    caches.match(e.request, { ignoreSearch: true }).then((cached) => {
+      const net = fetch(e.request)
+        .then((res) => {
+          if (res && res.ok && (res.type === 'basic' || url.hostname.includes('gstatic.com'))) {
+            caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone())).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => cached);
+      return cached || net;
+    })
   );
 });

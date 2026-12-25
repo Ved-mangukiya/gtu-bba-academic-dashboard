@@ -323,6 +323,7 @@ const App = (() => {
     updateStats();
     updateSubjectCardMiniProgress(subId);
     updateUnitBadgeLive(subId, unitId);
+    if (filter !== 'all') renderSubjectList();
   }
 
   function updateUnitBadgeLive(subId, unitId) {
@@ -334,7 +335,7 @@ const App = (() => {
     const parts = Array.isArray(u.parts) ? u.parts : [];
     const total = parts.length;
     const dl = parts.filter(p => p.downloaded).length;
-    const isPractical = (s && ((s.credits === 4 && u.number === 5) || (s.credits === 2 && u.number === 3)));
+    const isPractical = isPracticalUnit(s, u);
     badge.textContent = isPractical ? (total === 0 ? 'Practical' : `Practical · ${dl}/${total}`) : (total === 0 ? '0 parts' : `${dl}/${total} DL`);
   }
 
@@ -356,6 +357,7 @@ const App = (() => {
     updateStats();
     updateSubjectCardMiniProgress(subId);
     updateUnitBadgeLive(subId, unitId);
+    if (filter !== 'all') renderSubjectList();
   }
 
   function toggleSubject(subId) {
@@ -388,7 +390,7 @@ const App = (() => {
     const { s, u } = find(subId, unitId);
     if (!u) return;
     if (!u.parts) u.parts = [];
-    const pNum = u.parts.length + 1;
+    const pNum = u.parts.reduce((m, p) => Math.max(m, Number(p.number) || 0), 0) + 1;
     const subCode = (s && s.code) ? s.code : 'SUBJ';
     const uNum = u.number || 1;
     const newPart = {
@@ -578,6 +580,7 @@ const App = (() => {
       if (bNavMaterials) bNavMaterials.classList.add('active');
       renderSubjectList();
     }
+    try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); }
   }
 
   function toggleLumpsumMode(subId) {
@@ -758,6 +761,11 @@ const App = (() => {
   function setAllSemsVisible() {
     if (!data.settings) data.settings = {};
     data.settings.visibleSems = [1, 2, 3, 4, 5, 6];
+    for (let s = 1; s <= 6; s++) {
+      if (!data.subjects.some(x => (x.sem || 1) === s)) {
+        seedSubjectsForSemester(data, s);
+      }
+    }
     persist();
     render();
     updateSettingsModalUI();
@@ -910,10 +918,9 @@ const App = (() => {
               <div class="subject-head" onclick="App.toggleSubject('${s.id}')">
                 <div class="subject-icon-badge">${getSubjectIcon(orig.code, ci)}</div>
                 <div class="subject-title-wrap subject-info">
-                  <div class="subject-name editable" contenteditable="true"
-                       onclick="event.stopPropagation()"
-                       onfocus="this.dataset.prev=this.textContent"
-                       onblur="App.editSubjectName('${s.id}',this)"
+                  <div class="subject-name"
+                       ondblclick="event.stopPropagation(); this.contentEditable='true'; this.dataset.prev=this.textContent; this.focus();"
+                       onblur="if(this.contentEditable==='true'){this.contentEditable='false'; App.editSubjectName('${s.id}',this);}"
                        onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}">${esc(orig.name)}</div>
                   <div class="subject-meta">${esc(orig.code)} · ${orig.credits || 4} Credits · ${(orig.credits === 2 ? '3 Units' : '5 Units')} · ${stotal > 0 ? `${sdl}/${stotal} DL` : '0 parts'}</div>
                 </div>
@@ -962,9 +969,30 @@ const App = (() => {
     setTimeout(() => { if (t.parentNode) t.remove(); }, delay + 300);
   }
 
+  let _lockedScrollY = 0;
+
+  function syncModalScrollLock() {
+    const anyOpen = !!document.querySelector('.overlay.show');
+    if (anyOpen && !document.body.classList.contains('modal-open')) {
+      _lockedScrollY = window.scrollY || 0;
+      document.body.classList.add('modal-open');
+    } else if (!anyOpen && document.body.classList.contains('modal-open')) {
+      document.body.classList.remove('modal-open');
+      window.scrollTo(0, _lockedScrollY);
+    }
+  }
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('show');
+    syncModalScrollLock();
+  }
+
   function closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('show');
+    syncModalScrollLock();
   }
 
   // ── Settings Suite Controllers ─────────────────────────────
@@ -974,8 +1002,13 @@ const App = (() => {
     const isShown = el.style.display !== 'none';
     el.style.display = isShown ? 'none' : 'block';
 
-    const chevId = viewId === 'subViewSemVisibility' ? 'chevSemVisibility' : 'chevRecycleBin';
-    const chevEl = document.getElementById(chevId);
+    const chevMap = {
+      subViewSemVisibility: 'chevSemVisibility',
+      subViewRecycleBin: 'chevRecycleBin',
+      subViewRollingBackups: 'chevRollingBackups'
+    };
+    const chevId = chevMap[viewId];
+    const chevEl = chevId ? document.getElementById(chevId) : null;
     if (chevEl) {
       chevEl.style.transform = isShown ? 'rotate(0deg)' : 'rotate(90deg)';
     }
@@ -1046,6 +1079,47 @@ const App = (() => {
       selCgpa.value = cgpaVal;
       if (!selCgpa.value) selCgpa.value = "10.0";
     }
+
+    const backupBadge = document.getElementById('backupRingCount');
+    if (backupBadge) {
+      let count = 0;
+      try { count = JSON.parse(localStorage.getItem('gtu_bba_rolling_backups_v1') || '[]').length; } catch (_) {}
+      backupBadge.textContent = count ? `${count} saved` : 'Empty';
+    }
+  }
+
+  function renderRollingBackups() {
+    const el = document.getElementById('rollingBackupList');
+    if (!el) return;
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('gtu_bba_rolling_backups_v1') || '[]'); } catch (_) {}
+    if (!list.length) {
+      el.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);padding:6px 0;">No snapshots recorded yet.</div>';
+      return;
+    }
+    el.innerHTML = list.map((snap, idx) => {
+      const dt = new Date(snap.ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-subtle);">
+          <span style="font-size:12.5px;color:var(--text-primary);font-family:var(--font-mono);">${esc(dt)}</span>
+          <button type="button" class="btn btn-ghost btn-xs" onclick="App.restoreRollingBackup(${idx})">Restore</button>
+        </div>`;
+    }).join('');
+  }
+
+  function restoreRollingBackup(index) {
+    let list = [];
+    try { list = JSON.parse(localStorage.getItem('gtu_bba_rolling_backups_v1') || '[]'); } catch (_) {}
+    const snap = list[index];
+    if (!snap || !snap.payload) return;
+    openConfirm('Restore Safety Snapshot?', 'Replaces current Materials & Marks with this local checkpoint.', () => {
+      data = sanitizeData(JSON.parse(snap.payload));
+      persist();
+      render();
+      renderRollingBackups();
+      updateSettingsModalUI();
+      toast('Snapshot restored');
+    });
   }
 
   function openSettingsModal() {
@@ -1062,11 +1136,10 @@ const App = (() => {
         btn.classList.toggle('active', parseInt(btn.dataset.sem) === curSem);
       });
     }
-    m.classList.add('show');
+    openModal('semQuickPickerModal');
   }
 
   function openAddSubjectModal(semNum) {
-    closeModal('settingsModal');
     const m = document.getElementById('addSubjectModal');
     if (!m) return;
     const semEl = document.getElementById('newSubSem');
@@ -1080,7 +1153,7 @@ const App = (() => {
     }
     const codeEl = document.getElementById('newSubCode');
     if (codeEl) codeEl.value = '';
-    m.classList.add('show');
+    openModal('addSubjectModal');
   }
 
   function renderTrashList() {
@@ -1154,18 +1227,24 @@ const App = (() => {
     const nameEl = document.getElementById('newSubName');
     const codeEl = document.getElementById('newSubCode');
     const semEl = document.getElementById('newSubSem');
+    const credEl = document.getElementById('newSubCredits');
     const unitsEl = document.getElementById('newSubUnits');
     const name = nameEl ? nameEl.value.trim() : '';
     const code = codeEl ? codeEl.value.trim().toUpperCase() : '';
     const sem = semEl ? parseInt(semEl.value) : 1;
-    const unitCount = unitsEl ? Math.max(1, Math.min(20, parseInt(unitsEl.value) || 5)) : 5;
+    const credits = credEl ? (parseInt(credEl.value, 10) === 2 ? 2 : 4) : 4;
+    const maxEse = credits === 2 ? 50 : 70;
+    const maxPractical = credits === 2 ? 20 : 50;
+    const maxMarks = credits === 2 ? 100 : 150;
+    const defaultUnits = credits === 2 ? 3 : 5;
+    const unitCount = unitsEl ? Math.max(1, Math.min(20, parseInt(unitsEl.value) || defaultUnits)) : defaultUnits;
     if (!name) { toast('Please enter a subject name', true); return; }
 
     const unitNames = Array.from({ length: unitCount }, (_, i) => `Unit ${i + 1}`);
     const ci = data.subjects.length % 8;
     const newSub = {
       id: uid(), name, code: code || 'S' + sem + '-' + name.substring(0, 3).toUpperCase(),
-      sem, credits: 4, maxMarks: 150, maxEse: 70, maxInternal: 30, maxPractical: 50,
+      sem, credits, maxMarks, maxEse, maxInternal: 30, maxPractical,
       marks: createDefaultMarks(), colorIndex: ci, expanded: false,
       units: buildUnits(code || 'SUBJ', unitNames)
     };
@@ -1186,12 +1265,11 @@ const App = (() => {
     if (titleEl) titleEl.textContent = title || 'Confirm Action';
     if (msgEl) msgEl.textContent = message || 'Are you sure you want to proceed?';
     _confirmCallback = onConfirm;
-    modal.classList.add('show');
+    openModal('confirmModal');
   }
 
   function closeConfirm(proceed) {
-    const modal = document.getElementById('confirmModal');
-    if (modal) modal.classList.remove('show');
+    closeModal('confirmModal');
     if (proceed && typeof _confirmCallback === 'function') {
       const cb = _confirmCallback;
       _confirmCallback = null;
@@ -1423,7 +1501,9 @@ const App = (() => {
     setThemeMode,
     toggleHaptics,
     haptic,
+    openModal,
     closeModal,
+    syncModalScrollLock,
     toggleSettingsSubView,
     toggleTheme,
     exportData,
@@ -1443,6 +1523,8 @@ const App = (() => {
     setCurrentSem,
     restoreTrashItem,
     clearTrash,
+    renderRollingBackups,
+    restoreRollingBackup,
     resetAllPartsToZero,
     stepMarksInput,
     setFilter,
@@ -1461,15 +1543,23 @@ document.addEventListener('DOMContentLoaded', () => {
   App.init();
 });
 
-// Close overflow dropdowns on outside tap and close modals/dropdowns on Escape
+// Close overflow dropdowns on outside tap, backdrop click closes active modal, and Escape closes all overlays
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.overflow-menu-wrap')) {
     document.querySelectorAll('.overflow-dropdown.open').forEach(d => d.classList.remove('open'));
+  }
+  if (e.target.classList && e.target.classList.contains('overlay') && e.target.classList.contains('show')) {
+    if (e.target.id === 'confirmModal') App.closeConfirm(false);
+    else App.closeModal(e.target.id);
   }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.overflow-dropdown.open').forEach(d => d.classList.remove('open'));
+    if (document.getElementById('confirmModal')?.classList.contains('show')) {
+      App.closeConfirm(false);
+    }
     document.querySelectorAll('.overlay.show').forEach(m => m.classList.remove('show'));
+    if (window.App && typeof App.syncModalScrollLock === 'function') App.syncModalScrollLock();
   }
 });

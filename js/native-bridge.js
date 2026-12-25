@@ -39,7 +39,7 @@ const NativeBridge = (() => {
       const sb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StatusBar;
       if (sb) {
         Promise.resolve()
-          .then(() => sb.setOverlaysWebView({ overlay: true }))
+          .then(() => sb.setOverlaysWebView({ overlay: false }))
           .then(() => sb.setStyle({ style: isDark ? 'DARK' : 'LIGHT' }))
           .then(() => sb.setBackgroundColor({ color: isDark ? '#0B0D10' : '#F7F5F2' }))
           .catch(() => {});

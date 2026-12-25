@@ -328,7 +328,7 @@ const MarksHub = (() => {
     const gradeBadge = cardEl.querySelector('.grade-badge-pill');
     if (gradeBadge) {
       gradeBadge.className = `grade-badge-pill grade-${res.hasAnyFailed ? 'FF' : (res.grade === '--' ? 'pending' : res.grade)}`;
-      gradeBadge.textContent = `${res.grade}${res.gp ? ` (${res.gp})` : ''}`;
+      gradeBadge.textContent = `${res.grade}${res.gp ? ` · ${res.gp}` : ''}`;
     }
 
     // 2. Pass / Fail Status Text
@@ -500,7 +500,11 @@ const MarksHub = (() => {
     const spiGradeEl = document.getElementById('summarySpiGrade');
     const spiTitleEl = document.getElementById('summarySpiTitle');
     const spiFootEl = document.getElementById('summarySpiFoot');
-    if (spiTitleEl) spiTitleEl.textContent = `Semester ${activeMarksSem} SPI`;
+    if (spiTitleEl) {
+      spiTitleEl.textContent = (!stats.isComplete && stats.declaredSubsCount > 0)
+        ? `Semester ${activeMarksSem} Pacing SPI`
+        : `Semester ${activeMarksSem} SPI`;
+    }
     if (spiValEl) spiValEl.textContent = stats.spi.toFixed(2);
     if (spiGradeEl) {
       if (stats.failCount > 0) {
@@ -607,23 +611,25 @@ const MarksHub = (() => {
     if (selectEl) selectEl.value = targetSpi.toFixed(1);
 
     const semSubs = (data.subjects || []).filter(s => (s.sem || 1) === activeMarksSem);
-    let count4 = 0, count2 = 0;
-    let sumIntPr4 = 0, maxIntPr4 = 0;
-    let sumIntPr2 = 0, maxIntPr2 = 0;
+    let sumIntPr4 = 0, maxIntPr4 = 0, hasAny4 = false;
+    let sumIntPr2 = 0, maxIntPr2 = 0, hasAny2 = false;
 
     const targetTotal4 = Math.ceil(150 * (targetPct / 100));
     const targetTotal2 = Math.ceil(100 * (targetPct / 100));
 
     semSubs.forEach(s => {
       const res = calcSubjectMarks(s);
-      const intPrSum = res.internalTotal + res.practical;
-      const intPrMax = res.maxInternal + res.maxPractical;
-      if (res.credits === 4) { count4++; sumIntPr4 += intPrSum; maxIntPr4 += intPrMax; }
-      else { count2++; sumIntPr2 += intPrSum; maxIntPr2 += intPrMax; }
+      let enteredSum = 0, enteredMax = 0;
+      if (res.hasInternalDeclared) { enteredSum += res.internalTotal; enteredMax += res.maxInternal; }
+      if (res.hasPracticalDeclared) { enteredSum += res.practical; enteredMax += res.maxPractical; }
+      if (enteredMax > 0) {
+        if (res.credits === 4) { hasAny4 = true; sumIntPr4 += enteredSum; maxIntPr4 += enteredMax; }
+        else { hasAny2 = true; sumIntPr2 += enteredSum; maxIntPr2 += enteredMax; }
+      }
     });
 
-    const avgIntPrPct4 = (maxIntPr4 && sumIntPr4) ? sumIntPr4 / maxIntPr4 : (targetPct / 100);
-    const avgIntPrPct2 = (maxIntPr2 && sumIntPr2) ? sumIntPr2 / maxIntPr2 : (targetPct / 100);
+    const avgIntPrPct4 = (hasAny4 && maxIntPr4 > 0) ? (sumIntPr4 / maxIntPr4) : (targetPct / 100);
+    const avgIntPrPct2 = (hasAny2 && maxIntPr2 > 0) ? (sumIntPr2 / maxIntPr2) : (hasAny4 ? avgIntPrPct4 : (targetPct / 100));
 
     const estIntPr4 = Math.round((30 + 50) * avgIntPrPct4);
     const estIntPr2 = Math.round((30 + 20) * avgIntPrPct2);
@@ -644,7 +650,10 @@ const MarksHub = (() => {
     if (ese2El) ese2El.textContent = `${ese2Needed} / 50`;
     if (grade2El) grade2El.textContent = `Grade Req: ${targetDetails.grade}`;
 
-    const avgIntPct = Math.round(((avgIntPrPct4 + avgIntPrPct2) / 2) * 100);
+    const totalEnteredIntMax = maxIntPr4 + maxIntPr2;
+    const avgIntPct = totalEnteredIntMax > 0
+      ? Math.round(((sumIntPr4 + sumIntPr2) / totalEnteredIntMax) * 100)
+      : Math.round(targetPct);
     if (intValEl) intValEl.textContent = `${avgIntPct}% Avg`;
     if (intSubEl) intSubEl.textContent = avgIntPct >= targetPct ? 'Safe Internals' : `Aim >${targetPct}%`;
 
@@ -983,6 +992,10 @@ const MarksHub = (() => {
       const inp = document.querySelector(`input[oninput*="'${f}'"]`);
       if (inp) inp.value = _simState[f];
     });
+    document.querySelectorAll('.sim-preset-btn').forEach(btn => {
+      const oc = btn.getAttribute('onclick') || '';
+      btn.classList.toggle('active', oc.includes(`'${preset}'`));
+    });
     renderSimulator();
   }
 
@@ -1095,7 +1108,8 @@ const MarksHub = (() => {
   function openGtuGuideModal() {
     const modal = document.getElementById('gtuGuideModal');
     if (modal) {
-      modal.classList.add('show');
+      if (window.App && typeof App.openModal === 'function') App.openModal('gtuGuideModal');
+      else modal.classList.add('show');
       renderSimulator();
     }
   }

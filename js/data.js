@@ -811,9 +811,6 @@ function sanitizeData(d) {
       s.maxInternal = s.maxInternal || seedMatch.maxInternal;
       s.maxPractical = s.maxPractical || seedMatch.maxPractical;
       s.units = ensureArray(s.units);
-      if (s.units.length > seedMatch.unitNames.length && (s.code === 'S1-IKS' || s.code === 'S1-ESG')) {
-        s.units = s.units.slice(0, seedMatch.unitNames.length);
-      }
       if (s.sem === 1) {
         s.units.forEach((u, idx) => {
           if (seedMatch.unitNames[idx]) {

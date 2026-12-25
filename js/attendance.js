@@ -71,11 +71,13 @@ const AcademicOS = (() => {
     const today = todayStr();
     if (dateStr < today) return true;
     if (dateStr > today) return false;
-    // Parse end time like "07:00-08:00" or "07:00–08:00"
-    const m = String(timeRange || '').match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+    const m = String(timeRange || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)?\s*[-–]\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
     if (!m) return false;
-    const endH = parseInt(m[3], 10);
-    const endM = parseInt(m[4], 10);
+    let endH = parseInt(m[4], 10);
+    const endM = parseInt(m[5], 10);
+    const meridiem = (m[6] || m[3] || '').toUpperCase();
+    if (meridiem === 'PM' && endH < 12) endH += 12;
+    if (meridiem === 'AM' && endH === 12) endH = 0;
     const now = new Date();
     return (now.getHours() * 60 + now.getMinutes()) >= (endH * 60 + endM);
   }
@@ -198,36 +200,53 @@ const AcademicOS = (() => {
       (ls.subjects || []).forEach(s => { if (!subjMap.has(s.id)) subjMap.set(s.id, s); });
       ms.subjects = Array.from(subjMap.values());
 
-      // Preserve timetable slots (prefer whichever side has entries or newer timestamp)
+      // Preserve timetable & version snapshots
       const cTtHas = hasAnyWeeklyTimetable(cs);
       const lTtHas = hasAnyWeeklyTimetable(ls);
       ms.timetable = (lTtHas && (!cTtHas || preferLocalMeta)) ? ls.timetable : cs.timetable;
+      const histMap = new Map();
+      (cs.timetableHistory || []).forEach(h => { if (h && h.effectiveFrom) histMap.set(h.effectiveFrom, h); });
+      (ls.timetableHistory || []).forEach(h => { if (h && h.effectiveFrom && (!histMap.has(h.effectiveFrom) || preferLocalMeta)) histMap.set(h.effectiveFrom, h); });
+      if (histMap.size > 0) {
+        ms.timetableHistory = Array.from(histMap.values()).sort((a, b) => (a.effectiveFrom || '').localeCompare(b.effectiveFrom || ''));
+      }
 
-      // Union exams & vacations by id
+      // Union exams & vacations by id with _updatedAt + _deleted tombstone support
       const examMap = new Map();
       (cs.exams || []).forEach(e => examMap.set(e.id, e));
       (ls.exams || []).forEach(e => {
-        if (!examMap.has(e.id) || preferLocalMeta) examMap.set(e.id, e);
+        const prev = examMap.get(e.id);
+        if (!prev || (e._updatedAt || 0) >= (prev._updatedAt || 0) || preferLocalMeta) examMap.set(e.id, e);
       });
       ms.exams = Array.from(examMap.values()).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
       const vacMap = new Map();
       (cs.vacations || []).forEach(v => vacMap.set(v.id, v));
-      (ls.vacations || []).forEach(v => { if (!vacMap.has(v.id)) vacMap.set(v.id, v); });
+      (ls.vacations || []).forEach(v => {
+        const prev = vacMap.get(v.id);
+        if (!prev || (v._updatedAt || 0) >= (prev._updatedAt || 0) || preferLocalMeta) vacMap.set(v.id, v);
+      });
       ms.vacations = Array.from(vacMap.values());
 
-      // Deep per-date merge of attendance records so offline + multi-device edits never drop dates
+      // Deep per-date merge with _updatedAt + _deleted tombstone support
       const recOut = Object.assign({}, cs.recordsByDate || {});
       Object.entries(ls.recordsByDate || {}).forEach(([ds, lRec]) => {
         const cRec = recOut[ds];
         if (!cRec) {
           recOut[ds] = lRec;
+        } else if ((lRec._updatedAt || 0) > (cRec._updatedAt || 0) && (lRec._deleted || cRec._deleted)) {
+          recOut[ds] = lRec;
+        } else if ((cRec._updatedAt || 0) > (lRec._updatedAt || 0) && (lRec._deleted || cRec._deleted)) {
+          recOut[ds] = cRec;
+        } else if (lRec._deleted && cRec._deleted) {
+          recOut[ds] = (lRec._updatedAt || 0) >= (cRec._updatedAt || 0) ? lRec : cRec;
         } else {
           recOut[ds] = {
             wholeDay: preferLocalMeta ? (lRec.wholeDay || cRec.wholeDay) : (cRec.wholeDay || lRec.wholeDay),
             wholeDayNote: preferLocalMeta ? (lRec.wholeDayNote || cRec.wholeDayNote) : (cRec.wholeDayNote || lRec.wholeDayNote),
             customSlots: (preferLocalMeta ? (lRec.customSlots || cRec.customSlots) : (cRec.customSlots || lRec.customSlots)),
-            slots: Object.assign({}, cRec.slots || {}, lRec.slots || {})
+            slots: Object.assign({}, cRec.slots || {}, lRec.slots || {}),
+            _updatedAt: Math.max(cRec._updatedAt || 0, lRec._updatedAt || 0)
           };
           if (!recOut[ds].wholeDay) delete recOut[ds].wholeDay;
           if (!recOut[ds].wholeDayNote) delete recOut[ds].wholeDayNote;
@@ -338,18 +357,36 @@ const AcademicOS = (() => {
     return state.activeSem || 1;
   }
 
+  function syncSubjectsFromApp(sem, n) {
+    if (!sem || (Array.isArray(sem.subjects) && sem.subjects.length > 0)) return;
+    try {
+      const appData = window.App && typeof window.App.getData === 'function' ? window.App.getData() : null;
+      const appSubs = (appData && Array.isArray(appData.subjects)) ? appData.subjects.filter(s => (s.sem || 1) === n) : [];
+      if (appSubs.length > 0) {
+        sem.subjects = appSubs.map(s => {
+          const code = String(s.code || s.id || '');
+          const m = code.match(/^S\d-(.+)$/i);
+          const shortId = m ? m[1].toUpperCase() : code.toUpperCase();
+          return { id: shortId, code: code, name: s.name || shortId };
+        });
+      }
+    } catch (_) {}
+  }
+
   function getActiveSem() {
     const n = getActiveSemNum();
     state.activeSem = n;
     const key = `sem_${n}`;
     if (!state.semesters[key]) {
-      state.semesters[key] = { label: `Sem ${n}`, startDate: todayStr(), endDate: todayStr(), subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [] };
+      state.semesters[key] = { label: `Sem ${n}`, startDate: todayStr(), endDate: todayStr(), subjects: [], timetable: { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] }, recordsByDate: {}, exams: [], vacations: [] };
     }
     const sem = state.semesters[key];
     if (!sem.subjects) sem.subjects = [];
+    syncSubjectsFromApp(sem, n);
     if (!sem.timetable) sem.timetable = { MON: [], TUE: [], WED: [], THU: [], FRI: [], SAT: [] };
     if (!sem.recordsByDate) sem.recordsByDate = {};
     if (!sem.exams) sem.exams = [];
+    if (!sem.vacations) sem.vacations = [];
     return sem;
   }
 
@@ -364,11 +401,11 @@ const AcademicOS = (() => {
       return [boundedStart <= today ? boundedStart : today, today];
     }
     if (rangePreset === 'sem') {
-      const recDates = Object.keys(sem.recordsByDate || {}).sort();
+      const recDates = Object.keys(sem.recordsByDate || {}).filter(k => !sem.recordsByDate[k]?._deleted).sort();
       const firstRec = recDates.length ? recDates[0] : null;
       let effStart = semStart <= today ? semStart : (firstRec && firstRec <= today ? firstRec : today);
       if (effStart > semEnd) effStart = semEnd;
-      return [effStart, semEnd];
+      return [effStart, today];
     }
     const cStart = customStart || semStart;
     const cEnd = customEnd || today;
@@ -377,26 +414,44 @@ const AcademicOS = (() => {
 
   // Resolve effective lecture list for any date (custom per-day slots override weekly timetable cleanly)
   function getVacationForDate(sem, ds) {
-    return (sem.vacations || []).find(v => v && v.startDate && v.endDate && ds >= v.startDate && ds <= v.endDate) || null;
+    return (sem.vacations || []).find(v => v && !v._deleted && v.startDate && v.endDate && ds >= v.startDate && ds <= v.endDate) || null;
   }
 
   function hasAnyWeeklyTimetable(sem) {
     return DAYS.some(dy => sem.timetable && Array.isArray(sem.timetable[dy]) && sem.timetable[dy].length > 0);
   }
 
-  function getSlotsForDate(sem, ds) {
-    const dayRec = (sem.recordsByDate && sem.recordsByDate[ds]) ? sem.recordsByDate[ds] : null;
+  function resolveTimetableForDate(sem, ds) {
+    const hist = Array.isArray(sem.timetableHistory) ? sem.timetableHistory : [];
+    if (hist.length > 0) {
+      let chosen = null;
+      for (const h of hist) {
+        if (h && h.effectiveFrom && h.effectiveFrom <= ds && h.timetable) {
+          if (!chosen || h.effectiveFrom >= chosen.effectiveFrom) chosen = h;
+        }
+      }
+      if (chosen && chosen.timetable) return chosen.timetable;
+    }
+    return sem.timetable;
+  }
+
+  function getSlotsForDate(sem, ds, skipAutoIfOutOfTerm = false) {
+    const dayRec = (sem.recordsByDate && sem.recordsByDate[ds] && !sem.recordsByDate[ds]._deleted) ? sem.recordsByDate[ds] : null;
     if (dayRec && Array.isArray(dayRec.customSlots)) {
       return dayRec.customSlots;
     }
     if (sem.trackingMode === 'manual') {
       return [];
     }
+    if (skipAutoIfOutOfTerm && sem.endDate && ds > sem.endDate) {
+      return [];
+    }
     if (getVacationForDate(sem, ds)) {
       return [];
     }
     const dc = dayCodeOf(ds);
-    return (sem.timetable && Array.isArray(sem.timetable[dc])) ? sem.timetable[dc] : [];
+    const tt = resolveTimetableForDate(sem, ds);
+    return (tt && Array.isArray(tt[dc])) ? tt[dc] : [];
   }
 
   // Compute date-range attendance across any startDate..endDate
@@ -412,14 +467,11 @@ const AcademicOS = (() => {
     const end = parseDateLocal(endStr);
     const today = todayStr();
     if (end > parseDateLocal(today)) end.setTime(parseDateLocal(today).getTime());
-    if (sem.endDate && end > parseDateLocal(sem.endDate)) {
-      end.setTime(parseDateLocal(sem.endDate).getTime());
-    }
 
     while (cur <= end) {
       const ds = formatDateLocal(cur);
-      const dayRec = (sem.recordsByDate && sem.recordsByDate[ds]) ? sem.recordsByDate[ds] : null;
-      const slots = getSlotsForDate(sem, ds);
+      const dayRec = (sem.recordsByDate && sem.recordsByDate[ds] && !sem.recordsByDate[ds]._deleted) ? sem.recordsByDate[ds] : null;
+      const slots = getSlotsForDate(sem, ds, true);
       const vac = getVacationForDate(sem, ds);
 
       if ((dayRec && dayRec.wholeDay === 'holiday') || (vac && !(dayRec && Array.isArray(dayRec.customSlots)))) {
@@ -514,13 +566,22 @@ const AcademicOS = (() => {
   function init() {
     state = normalizeState(state || loadLocal() || getDefaultState());
     state.activeSem = getActiveSemNum();
+    const sem = getActiveSem();
+    if (sem && sem.endDate && todayStr() > sem.endDate && rangePreset === 'month') {
+      rangePreset = 'sem';
+    }
     render();
     pullCloud();
   }
 
   function setSem(n) {
+    if (!state) state = normalizeState(loadLocal() || getDefaultState());
     state.activeSem = n;
     selectedSlots.clear();
+    const sem = getActiveSem();
+    if (sem && sem.endDate && todayStr() > sem.endDate && rangePreset === 'month') {
+      rangePreset = 'sem';
+    }
     pushCloud();
     render();
   }
@@ -658,7 +719,12 @@ const AcademicOS = (() => {
 
   function removeVacationRange(id) {
     const sem = getActiveSem();
-    sem.vacations = (sem.vacations || []).filter(v => v.id !== id);
+    const now = Date.now();
+    const target = (sem.vacations || []).find(v => v.id === id);
+    if (target) {
+      target._deleted = true;
+      target._updatedAt = now;
+    }
     pushCloud();
     render();
   }
@@ -740,9 +806,10 @@ const AcademicOS = (() => {
 
   function markWholeDay(mode) {
     const sem = getActiveSem();
-    const noteInput = document.getElementById('bunkNoteInput');
-    const note = mode === 'bunk' ? (noteInput && noteInput.value.trim() ? noteInput.value.trim() : 'Whole day bunk') : 'College Holiday';
-    sem.recordsByDate[selectedDate] = { wholeDay: mode, wholeDayNote: note, slots: {} };
+    const noteEl = document.getElementById('bunkNoteInput');
+    const customNote = (noteEl && typeof noteEl.value === 'string') ? noteEl.value.trim() : '';
+    const note = mode === 'bunk' ? (customNote || 'Whole day bunk') : 'College Holiday';
+    sem.recordsByDate[selectedDate] = { wholeDay: mode, wholeDayNote: note, slots: {}, _updatedAt: Date.now() };
     selectedSlots.clear();
     pushCloud();
     render();
@@ -750,7 +817,7 @@ const AcademicOS = (() => {
 
   function clearDayOverrides() {
     const sem = getActiveSem();
-    delete sem.recordsByDate[selectedDate];
+    sem.recordsByDate[selectedDate] = { _deleted: true, _updatedAt: Date.now(), slots: {} };
     selectedSlots.clear();
     pushCloud();
     render();
@@ -779,6 +846,19 @@ const AcademicOS = (() => {
     }
   }
 
+  function snapshotTimetableHistory(sem) {
+    if (!Array.isArray(sem.timetableHistory)) sem.timetableHistory = [];
+    const baseEff = sem.startDate || '2026-07-01';
+    if (sem.timetableHistory.length === 0) {
+      sem.timetableHistory.push({ effectiveFrom: baseEff, timetable: JSON.parse(JSON.stringify(sem.timetable || {})) });
+    }
+    const today = todayStr();
+    const idxToday = sem.timetableHistory.findIndex(h => h.effectiveFrom === today);
+    const snap = { effectiveFrom: today, timetable: JSON.parse(JSON.stringify(sem.timetable || {})) };
+    if (idxToday >= 0) sem.timetableHistory[idxToday] = snap;
+    else sem.timetableHistory.push(snap);
+  }
+
   function addTimetableSlot() {
     const day = document.getElementById('ttDaySelect').value;
     const time = (document.getElementById('ttTimeInput').value || '').trim();
@@ -786,8 +866,10 @@ const AcademicOS = (() => {
     const note = (document.getElementById('ttNoteInput').value || '').trim();
     if (!day || !time || !subjectId) return;
     const sem = getActiveSem();
+    snapshotTimetableHistory(sem);
     if (!sem.timetable[day]) sem.timetable[day] = [];
     sem.timetable[day].push({ time, subjectId, note });
+    snapshotTimetableHistory(sem);
     pushCloud();
     render();
   }
@@ -795,7 +877,9 @@ const AcademicOS = (() => {
   function removeTimetableSlot(day, idx) {
     const sem = getActiveSem();
     if (sem.timetable[day]) {
+      snapshotTimetableHistory(sem);
       sem.timetable[day].splice(idx, 1);
+      snapshotTimetableHistory(sem);
       pushCloud();
       render();
     }
@@ -807,7 +891,7 @@ const AcademicOS = (() => {
     const time = (document.getElementById('newExamTime').value || '').trim();
     if (!title || !date) return;
     const sem = getActiveSem();
-    sem.exams.push({ id: 'ex_' + Date.now(), title, date, time: time || 'TBA', done: false });
+    sem.exams.push({ id: 'ex_' + Date.now(), title, date, time: time || 'TBA', done: false, _updatedAt: Date.now() });
     sem.exams.sort((a, b) => a.date.localeCompare(b.date));
     pushCloud();
     render();
@@ -816,12 +900,16 @@ const AcademicOS = (() => {
   function toggleExam(id) {
     const sem = getActiveSem();
     const ex = sem.exams.find(e => e.id === id);
-    if (ex) { ex.done = !ex.done; pushCloud(); render(); }
+    if (ex) { ex.done = !ex.done; ex._updatedAt = Date.now(); pushCloud(); render(); }
   }
 
   function removeExam(id) {
     const sem = getActiveSem();
-    sem.exams = sem.exams.filter(e => e.id !== id);
+    const ex = sem.exams.find(e => e.id === id);
+    if (ex) {
+      ex._deleted = true;
+      ex._updatedAt = Date.now();
+    }
     pushCloud();
     render();
   }
@@ -866,13 +954,13 @@ const AcademicOS = (() => {
 
     const selDayCode = dayCodeOf(selectedDate);
     const selSlots = getSlotsForDate(sem, selectedDate);
-    const selDayRec = (sem.recordsByDate && sem.recordsByDate[selectedDate]) ? sem.recordsByDate[selectedDate] : null;
+    const selDayRec = (sem.recordsByDate && sem.recordsByDate[selectedDate] && !sem.recordsByDate[selectedDate]._deleted) ? sem.recordsByDate[selectedDate] : null;
     const isCustomDay = !!(selDayRec && Array.isArray(selDayRec.customSlots));
     const dayVac = getVacationForDate(sem, selectedDate);
     const isToday = selectedDate === todayStr();
     const isManualMode = sem.trackingMode === 'manual';
 
-    const upcomingExams = (sem.exams || []).filter(e => !e.done && daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+    const upcomingExams = (sem.exams || []).filter(e => !e._deleted && !e.done && daysUntil(e.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
     const nextExam = upcomingExams[0] || null;
     const nextDays = nextExam ? daysUntil(nextExam.date) : null;
 
@@ -1272,7 +1360,7 @@ const AcademicOS = (() => {
           </div>
         </div>
         <div class="today-list">
-          ${(sem.vacations || []).length === 0 ? `<div class="attend-sub">No multi-day breaks added for Sem ${semNum}.</div>` : (sem.vacations || []).map(v => `
+          ${(sem.vacations || []).filter(v => !v._deleted).length === 0 ? `<div class="attend-sub">No multi-day breaks added for Sem ${semNum}.</div>` : (sem.vacations || []).filter(v => !v._deleted).map(v => `
             <div class="tt-slot-line">
               <div>
                 <strong>${esc(v.label)}</strong>
@@ -1362,7 +1450,7 @@ const AcademicOS = (() => {
         </div>
 
         <div class="exam-list">
-          ${(sem.exams || []).length === 0 ? `<div class="attend-sub">No exams added for Sem ${semNum} yet.</div>` : (sem.exams || []).map(ex => {
+          ${(sem.exams || []).filter(ex => !ex._deleted).length === 0 ? `<div class="attend-sub">No exams added for Sem ${semNum} yet.</div>` : (sem.exams || []).filter(ex => !ex._deleted).map(ex => {
             const d = daysUntil(ex.date);
             const badge = ex.done ? 'Done' : (d === 0 ? 'Today' : d > 0 ? `In ${d}d` : `${Math.abs(d)}d ago`);
             return `

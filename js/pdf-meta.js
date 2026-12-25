@@ -40,22 +40,11 @@ const PdfMeta = (() => {
 
   function parsePageCountFromBuffer(buffer) {
     const bytes = new Uint8Array(buffer);
-    let str = '';
-    
-    // Read chunks from beginning and end of file where catalog/trailer info lives
-    const chunkSize = Math.min(bytes.length, 500000); // 500KB chunk
-    
-    // Decode start chunk
-    for (let i = 0; i < chunkSize; i++) {
-      str += String.fromCharCode(bytes[i]);
-    }
-    
-    // Decode tail chunk if file is larger
+    const chunkSize = Math.min(bytes.length, 500000);
+    const dec = new TextDecoder('latin1');
+    let str = dec.decode(bytes.subarray(0, chunkSize));
     if (bytes.length > chunkSize) {
-      const tailStart = bytes.length - chunkSize;
-      for (let i = tailStart; i < bytes.length; i++) {
-        str += String.fromCharCode(bytes[i]);
-      }
+      str += dec.decode(bytes.subarray(bytes.length - chunkSize));
     }
 
     // Pattern 1: Search for /Type /Pages /Count N

@@ -243,23 +243,23 @@ const GtuCalculator = (() => {
     const overallPct = totalMax ? Math.round((totalScore / totalMax) * 1000) / 10 : 0;
     const gtuEquivPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
 
+    const displaySpi = (allDeclaredCount < SEM1_SUBJECT_TEMPLATES.length && declaredSubs > 0) ? pacingSpi : spi;
+    const displayGtuPct = displaySpi >= 5.0 ? Math.round((displaySpi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
+
     let resultClass = 'Pending Evaluation';
     if (failCount > 0) {
       resultClass = 'Remedial / Backlog';
-    } else if (spi >= 8.5) {
+    } else if (displaySpi >= 8.5) {
       resultClass = 'Outstanding (Distinction)';
-    } else if (spi >= 7.5) {
+    } else if (displaySpi >= 7.5) {
       resultClass = 'First Class with Distinction';
-    } else if (spi >= 6.5) {
+    } else if (displaySpi >= 6.5) {
       resultClass = 'First Class';
-    } else if (spi >= 5.5) {
+    } else if (displaySpi >= 5.5) {
       resultClass = 'Higher Second Class';
-    } else if (spi >= 4.0) {
+    } else if (displaySpi >= 4.0) {
       resultClass = 'Pass Class';
     }
-
-    const displaySpi = (allDeclaredCount < SEM1_SUBJECT_TEMPLATES.length && declaredSubs > 0) ? pacingSpi : spi;
-    const displayGtuPct = displaySpi >= 5.0 ? Math.round((displaySpi - 0.5) * 10 * 100) / 100 : Math.round(overallPct * 10) / 10;
 
     return {
       totalScore, totalMax, overallPct, spi, pacingSpi, displaySpi, displayGtuPct, gtuEquivPct, resultClass,
@@ -636,7 +636,9 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     });
 
     const spi = totalCredits ? Math.round((weightedGp / totalCredits) * 100) / 100 : 0;
-    const gtuPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : 0;
+    const gtuPctDisplay = spi >= 5.0
+      ? `${(Math.round((spi - 0.5) * 10 * 100) / 100).toFixed(1)}%`
+      : (spi > 0 ? '< 5.0 (N/A)' : '0.0%');
 
     let statusText = hasFail ? 'Remedial (FF)' : (spi >= 8.5 ? 'Outstanding' : (spi >= 7.5 ? 'Distinction' : (spi >= 6.5 ? 'First Class' : 'Pass')));
 
@@ -664,7 +666,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
 
           <div class="calc-stat-card card-hero-gtu">
             <span class="calc-stat-lbl">GTU Equivalent %</span>
-            <span class="calc-stat-val" id="customGtuPct">${gtuPct.toFixed(1)}%</span>
+            <span class="calc-stat-val" id="customGtuPct">${gtuPctDisplay}</span>
             <span class="calc-stat-sub">(SPI - 0.5) × 10</span>
           </div>
 
@@ -729,7 +731,9 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
       if (cpEl) cpEl.innerHTML = `<strong>${cp} pts</strong><span class="custom-cp-sub">${sub.credits} × ${gp}</span>`;
     });
     const spi = totalCredits ? Math.round((weightedGp / totalCredits) * 100) / 100 : 0;
-    const gtuPct = spi >= 5.0 ? Math.round((spi - 0.5) * 10 * 100) / 100 : 0;
+    const gtuPctDisplay = spi >= 5.0
+      ? `${(Math.round((spi - 0.5) * 10 * 100) / 100).toFixed(1)}%`
+      : (spi > 0 ? '< 5.0 (N/A)' : '0.0%');
     const statusText = hasFail ? 'Remedial (FF)' : (spi >= 8.5 ? 'Outstanding' : (spi >= 7.5 ? 'Distinction' : (spi >= 6.5 ? 'First Class' : 'Pass')));
     const elSpi = document.getElementById('customSpiVal');
     const elSt = document.getElementById('customSpiStatus');
@@ -738,7 +742,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     const elPts = document.getElementById('customTotalPts');
     if (elSpi) elSpi.textContent = spi.toFixed(2);
     if (elSt) elSt.textContent = statusText;
-    if (elPct) elPct.textContent = `${gtuPct.toFixed(1)}%`;
+    if (elPct) elPct.textContent = gtuPctDisplay;
     if (elCred) elCred.textContent = String(totalCredits);
     if (elPts) elPts.textContent = `Sum of Credit Points: ${weightedGp}`;
   }
@@ -795,7 +799,9 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     });
 
     const cgpa = completedCredits ? Math.round((completedPoints / completedCredits) * 100) / 100 : 0;
-    const gtuPct = cgpa >= 5.0 ? Math.round((cgpa - 0.5) * 10 * 100) / 100 : 0;
+    const gtuPctDisplay = cgpa >= 5.0
+      ? `${(Math.round((cgpa - 0.5) * 10 * 100) / 100).toFixed(1)}%`
+      : (cgpa > 0 ? '< 5.0 (N/A)' : '0.0%');
 
     // Target Planner calculation:
     const neededTotalPoints = targetCgpaGoal * totalPlannedCredits;
@@ -822,6 +828,11 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
             <h2 class="calc-hero-h2">CGPA &amp; Target Planner</h2>
             <p class="calc-hero-sub">Track cumulative SPI across Semesters 1–6</p>
           </div>
+          <div class="calc-hero-actions">
+            <button type="button" class="btn btn-accent btn-sm" onclick="GtuCalculator.syncCgpaFromMarks()">
+              Sync from Marks
+            </button>
+          </div>
         </div>
 
         <div class="calc-stat-cards-grid">
@@ -833,7 +844,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
 
           <div class="calc-stat-card card-hero-gtu">
             <span class="calc-stat-lbl">GTU Equivalent %</span>
-            <span class="calc-stat-val" id="cgpaGtuPct">${gtuPct.toFixed(1)}%</span>
+            <span class="calc-stat-val" id="cgpaGtuPct">${gtuPctDisplay}</span>
             <span class="calc-stat-sub">(CGPA - 0.5) × 10</span>
           </div>
 
@@ -889,7 +900,9 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
       if (cpCell) cpCell.innerHTML = `<strong>${hasSpi ? cp.toFixed(2) : '--'} pts</strong>`;
     });
     const cgpa = completedCredits ? Math.round((completedPoints / completedCredits) * 100) / 100 : 0;
-    const gtuPct = cgpa >= 5.0 ? Math.round((cgpa - 0.5) * 10 * 100) / 100 : 0;
+    const gtuPctDisplay = cgpa >= 5.0
+      ? `${(Math.round((cgpa - 0.5) * 10 * 100) / 100).toFixed(1)}%`
+      : (cgpa > 0 ? '< 5.0 (N/A)' : '0.0%');
     const neededTotalPoints = targetCgpaGoal * totalPlannedCredits;
     const remainingPoints = neededTotalPoints - completedPoints;
     const remainingCredits = totalPlannedCredits - completedCredits;
@@ -913,7 +926,7 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     const elAdv = document.getElementById('cgpaTargetAdvice');
     if (elVal) elVal.textContent = cgpa.toFixed(2);
     if (elSub) elSub.textContent = `${completedCredits} of ${totalPlannedCredits} Credits Evaluated`;
-    if (elPct) elPct.textContent = `${gtuPct.toFixed(1)}%`;
+    if (elPct) elPct.textContent = gtuPctDisplay;
     if (elPts) elPts.textContent = completedPoints.toFixed(1);
     if (elAdv) elAdv.innerHTML = targetAdviceHtml;
   }
@@ -939,11 +952,33 @@ ${breakdown}━━━━━━━━━━━━━━━━━━━━━━�
     }
   }
 
+  function syncCgpaFromMarks() {
+    if (!window.MarksHub || typeof MarksHub.calcCumulativeCgpa !== 'function') {
+      if (window.App) App.toast('Marks data unavailable', true);
+      return;
+    }
+    const { semSpiMap } = MarksHub.calcCumulativeCgpa();
+    let updated = 0;
+    cgpaSemesters.forEach(s => {
+      const m = semSpiMap && semSpiMap[s.sem];
+      if (m && m.hasData && m.spi > 0) {
+        s.spi = Math.round(m.spi * 100) / 100;
+        if (m.credits > 0) s.credits = m.credits;
+        updated++;
+      }
+    });
+    renderCalculatorView();
+    if (window.App) {
+      App.toast(updated ? `Synced ${updated} semester(s) from Marks` : 'Enter marks in Marks tab first');
+    }
+  }
+
   // Public API
   return {
     init,
     setCalcMode,
     syncFromMarks,
+    syncCgpaFromMarks,
     onSem1Input,
     resetSem1,
     applySem1Preset,

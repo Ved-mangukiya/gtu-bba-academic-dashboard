@@ -1186,3 +1186,278 @@ button:active, [role="button"]:active {
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* ============================================================
+   PRIORITY 1: SCROLL ARCHITECTURE FIX — Single Root Scroller
+   ============================================================ */
+html {
+  height: auto !important;
+  min-height: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  scroll-behavior: auto !important;
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  height: auto !important;
+  min-height: 100dvh !important;
+  width: 100%;
+  max-width: 100%;
+  overflow: visible !important;
+  position: static !important;
+  overscroll-behavior-y: auto !important;
+  touch-action: auto !important;
+}
+
+body.modal-open {
+  overflow: hidden !important;
+  touch-action: none !important;
+}
+
+.app {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  padding-top: calc(var(--safe-top) + 8px) !important;
+  padding-bottom: calc(84px + var(--safe-bottom)) !important;
+}
+
+.attend-shell {
+  padding-bottom: 16px !important;
+}
+
+@media (min-width: 768px) {
+  .app {
+    padding-bottom: 48px !important;
+  }
+}
+
+button, a, input, select, summary, [role="button"], .pill, .sem-pill {
+  touch-action: manipulation;
+}
+
+.calc-custom-table-wrap,
+.cgpa-table-wrap,
+.gtu-scale-table-wrap,
+.sem-bar,
+.sem-pills {
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+}
+
+.overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  overflow: hidden !important;
+  overscroll-behavior: contain;
+  touch-action: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.overlay.show {
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.overlay .modal {
+  max-height: min(88dvh, 760px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* ============================================================
+   PRIORITY 3: MATERIAL 3 + NOTHING OS UI/UX UPGRADES
+   ============================================================ */
+:root {
+  --text: var(--text-primary);
+  --bg-card-alt: var(--bg-surface-2);
+  --border-dark: var(--border-strong);
+
+  --grade-aa-bg: rgba(21, 128, 61, 0.12);   --grade-aa-fg: #15803D;
+  --grade-ab-bg: rgba(3, 105, 161, 0.12);   --grade-ab-fg: #0369A1;
+  --grade-bb-bg: rgba(140, 74, 28, 0.12);   --grade-bb-fg: #8C4A1C;
+  --grade-bc-bg: rgba(15, 118, 110, 0.12);  --grade-bc-fg: #0F766E;
+  --grade-cc-bg: rgba(180, 83, 9, 0.12);    --grade-cc-fg: #B45309;
+  --grade-cd-bg: rgba(194, 65, 12, 0.12);   --grade-cd-fg: #C2410C;
+  --grade-dd-bg: rgba(161, 98, 7, 0.12);    --grade-dd-fg: #A16207;
+  --grade-ff-bg: rgba(185, 28, 28, 0.12);   --grade-ff-fg: #B91C1C;
+}
+
+:root[data-theme="dark"] {
+  --text: var(--text-primary);
+  --bg-card-alt: var(--bg-surface-2);
+  --border-dark: var(--border-strong);
+
+  --grade-aa-bg: rgba(74, 222, 128, 0.15);  --grade-aa-fg: #4ADE80;
+  --grade-ab-bg: rgba(96, 165, 250, 0.15);  --grade-ab-fg: #60A5FA;
+  --grade-bb-bg: rgba(184, 153, 97, 0.18);  --grade-bb-fg: #D4B87F;
+  --grade-bc-bg: rgba(45, 212, 191, 0.15);  --grade-bc-fg: #2DD4BF;
+  --grade-cc-bg: rgba(251, 191, 36, 0.15);  --grade-cc-fg: #FBBF24;
+  --grade-cd-bg: rgba(251, 146, 60, 0.15);  --grade-cd-fg: #FB923C;
+  --grade-dd-bg: rgba(250, 204, 21, 0.14);  --grade-dd-fg: #FACC15;
+  --grade-ff-bg: rgba(248, 113, 113, 0.16); --grade-ff-fg: #F87171;
+}
+
+.grade-AA { background: var(--grade-aa-bg) !important; color: var(--grade-aa-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-aa-fg) 28%, transparent) !important; }
+.grade-AB { background: var(--grade-ab-bg) !important; color: var(--grade-ab-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-ab-fg) 28%, transparent) !important; }
+.grade-BB { background: var(--grade-bb-bg) !important; color: var(--grade-bb-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-bb-fg) 28%, transparent) !important; }
+.grade-BC { background: var(--grade-bc-bg) !important; color: var(--grade-bc-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-bc-fg) 28%, transparent) !important; }
+.grade-CC { background: var(--grade-cc-bg) !important; color: var(--grade-cc-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-cc-fg) 28%, transparent) !important; }
+.grade-CD { background: var(--grade-cd-bg) !important; color: var(--grade-cd-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-cd-fg) 28%, transparent) !important; }
+.grade-DD { background: var(--grade-dd-bg) !important; color: var(--grade-dd-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-dd-fg) 28%, transparent) !important; }
+.grade-FF { background: var(--grade-ff-bg) !important; color: var(--grade-ff-fg) !important; border: 1px solid color-mix(in srgb, var(--grade-ff-fg) 35%, transparent) !important; }
+
+.pulse-dot { display: none !important; }
+
+.btn-accent, .btn-empty-action, .btn-view-pdf {
+  background: var(--accent-primary) !important;
+  color: var(--accent-on-primary) !important;
+  border-color: var(--accent-primary) !important;
+}
+
+/* Native Android M3 Bottom-Sheet Modals on mobile */
+@media (max-width: 639px) {
+  .overlay {
+    align-items: flex-end !important;
+    padding: 0 !important;
+    background: rgba(0, 0, 0, 0.58) !important;
+  }
+
+  .overlay .modal {
+    max-width: 100% !important;
+    width: 100% !important;
+    border-radius: 24px 24px 0 0 !important;
+    border-bottom: none !important;
+    padding: 12px 18px calc(20px + var(--safe-bottom)) !important;
+    transform: translateY(100%);
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+
+  .overlay.show .modal {
+    transform: translateY(0) !important;
+  }
+
+  .overlay .modal::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 12px;
+  }
+}
+
+/* 40-44dp Touch Ergonomics & Nothing OS Surface Cards */
+.ck-btn,
+.icon-btn-sm {
+  width: 40px !important;
+  height: 40px !important;
+  min-width: 40px !important;
+  min-height: 40px !important;
+  border-radius: 10px !important;
+}
+
+.stepper-btn {
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  border-radius: 10px !important;
+}
+
+.stepper-input-wrap .marks-num-input {
+  height: 44px !important;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-section {
+  background: var(--bg-surface-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.settings-item-row {
+  min-height: 52px;
+}
+
+:root[data-theme="dark"] .overview-card,
+:root[data-theme="dark"] .subject-card,
+:root[data-theme="dark"] .marks-bento-hero,
+:root[data-theme="dark"] .marks-subject-card,
+:root[data-theme="dark"] .attend-card,
+:root[data-theme="dark"] .calc-hero-summary,
+:root[data-theme="dark"] .calc-sub-card,
+:root[data-theme="dark"] .settings-section {
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+/* Zero-Horizontal-Scroll Native Card Layout for Calculator Tables on Mobile */
+@media (max-width: 639px) {
+  .calc-custom-table-wrap {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .calc-table thead {
+    display: none;
+  }
+
+  .calc-table,
+  .calc-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .calc-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    background: var(--bg-surface-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 12px;
+  }
+
+  .calc-table td {
+    padding: 0 !important;
+    border: none !important;
+  }
+
+  .calc-table td:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .custom-name-input,
+  .custom-cred-input,
+  .custom-grade-select,
+  .cgpa-cred-input,
+  .cgpa-spi-input {
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 42px;
+    background: var(--bg-surface-2);
+    border-color: var(--border-subtle);
+    color: var(--text-primary);
+  }
+}
