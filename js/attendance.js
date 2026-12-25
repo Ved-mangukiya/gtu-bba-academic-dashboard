@@ -134,6 +134,12 @@ const AcademicOS = (() => {
             SAT: []
           },
           recordsByDate: {},
+          vacations: [
+            { id: 'vac_sem1_mid1', label: 'Mid-Sem Exam 1 Week (No Regular Lectures)', startDate: '2026-09-21', endDate: '2026-09-28', _updatedAt: 1764000000000 },
+            { id: 'vac_sem1_viva', label: 'Term Assignment Submission & Viva-Voce', startDate: '2026-11-26', endDate: '2026-11-28', _updatedAt: 1764000000000 },
+            { id: 'vac_sem1_postterm', label: 'Post-Term Break & Exam Prep', startDate: '2026-12-01', endDate: '2026-12-05', _updatedAt: 1764000000000 },
+            { id: 'vac_sem1_reading', label: 'Reading Vacation (6–31 Dec 2026)', startDate: '2026-12-06', endDate: '2026-12-31', _updatedAt: 1764000000000 }
+          ],
           exams: [
             { id: 'w26-ppm', title: 'PPM — GTU Winter 2026 Theory (70M)', date: '2027-01-01', time: '10:30 AM – 01:30 PM', done: false },
             { id: 'w26-fa',  title: 'FA — GTU Winter 2026 Theory (70M)',  date: '2027-01-02', time: '10:30 AM – 01:30 PM', done: false },
@@ -275,6 +281,14 @@ const AcademicOS = (() => {
       if (!fixedSems[k].recordsByDate || typeof fixedSems[k].recordsByDate !== 'object') fixedSems[k].recordsByDate = {};
       if (!Array.isArray(fixedSems[k].exams)) fixedSems[k].exams = [];
       if (!Array.isArray(fixedSems[k].vacations)) fixedSems[k].vacations = [];
+      if (k === 'sem_1') {
+        const defaultVacs = (out.semesters.sem_1 && out.semesters.sem_1.vacations) || [];
+        defaultVacs.forEach(dv => {
+          if (!fixedSems[k].vacations.some(v => v && v.id === dv.id)) {
+            fixedSems[k].vacations.push(dv);
+          }
+        });
+      }
       if (!fixedSems[k].trackingMode) {
         const hasAnyTt = DAYS.some(dy => Array.isArray(fixedSems[k].timetable[dy]) && fixedSems[k].timetable[dy].length > 0);
         fixedSems[k].trackingMode = hasAnyTt ? 'auto' : 'manual';
@@ -403,9 +417,12 @@ const AcademicOS = (() => {
     if (rangePreset === 'sem') {
       const recDates = Object.keys(sem.recordsByDate || {}).filter(k => !sem.recordsByDate[k]?._deleted).sort();
       const firstRec = recDates.length ? recDates[0] : null;
+      const lastRec = recDates.length ? recDates[recDates.length - 1] : null;
       let effStart = semStart <= today ? semStart : (firstRec && firstRec <= today ? firstRec : today);
-      if (effStart > semEnd) effStart = semEnd;
-      return [effStart, today];
+      let effEnd = semEnd;
+      if (lastRec && lastRec <= today && lastRec > effEnd) effEnd = lastRec;
+      if (effStart > effEnd) effStart = effEnd;
+      return [effStart, effEnd];
     }
     const cStart = customStart || semStart;
     const cEnd = customEnd || today;
@@ -415,6 +432,14 @@ const AcademicOS = (() => {
   // Resolve effective lecture list for any date (custom per-day slots override weekly timetable cleanly)
   function getVacationForDate(sem, ds) {
     return (sem.vacations || []).find(v => v && !v._deleted && v.startDate && v.endDate && ds >= v.startDate && ds <= v.endDate) || null;
+  }
+
+  function getExamForDate(sem, ds) {
+    return (sem.exams || []).find(e => e && !e._deleted && e.date === ds) || null;
+  }
+
+  function isOutOfTermDate(sem, ds) {
+    return !!((sem.startDate && ds < sem.startDate) || (sem.endDate && ds > sem.endDate));
   }
 
   function hasAnyWeeklyTimetable(sem) {
@@ -435,7 +460,7 @@ const AcademicOS = (() => {
     return sem.timetable;
   }
 
-  function getSlotsForDate(sem, ds, skipAutoIfOutOfTerm = false) {
+  function getSlotsForDate(sem, ds) {
     const dayRec = (sem.recordsByDate && sem.recordsByDate[ds] && !sem.recordsByDate[ds]._deleted) ? sem.recordsByDate[ds] : null;
     if (dayRec && Array.isArray(dayRec.customSlots)) {
       return dayRec.customSlots;
@@ -443,10 +468,13 @@ const AcademicOS = (() => {
     if (sem.trackingMode === 'manual') {
       return [];
     }
-    if (skipAutoIfOutOfTerm && sem.endDate && ds > sem.endDate) {
+    if (isOutOfTermDate(sem, ds)) {
       return [];
     }
     if (getVacationForDate(sem, ds)) {
+      return [];
+    }
+    if (getExamForDate(sem, ds)) {
       return [];
     }
     const dc = dayCodeOf(ds);
@@ -471,10 +499,11 @@ const AcademicOS = (() => {
     while (cur <= end) {
       const ds = formatDateLocal(cur);
       const dayRec = (sem.recordsByDate && sem.recordsByDate[ds] && !sem.recordsByDate[ds]._deleted) ? sem.recordsByDate[ds] : null;
-      const slots = getSlotsForDate(sem, ds, true);
+      const slots = getSlotsForDate(sem, ds);
       const vac = getVacationForDate(sem, ds);
+      const ex = getExamForDate(sem, ds);
 
-      if ((dayRec && dayRec.wholeDay === 'holiday') || (vac && !(dayRec && Array.isArray(dayRec.customSlots)))) {
+      if ((dayRec && dayRec.wholeDay === 'holiday') || ((vac || ex) && !(dayRec && Array.isArray(dayRec.customSlots)))) {
         cur.setDate(cur.getDate() + 1);
         continue;
       }
@@ -957,6 +986,8 @@ const AcademicOS = (() => {
     const selDayRec = (sem.recordsByDate && sem.recordsByDate[selectedDate] && !sem.recordsByDate[selectedDate]._deleted) ? sem.recordsByDate[selectedDate] : null;
     const isCustomDay = !!(selDayRec && Array.isArray(selDayRec.customSlots));
     const dayVac = getVacationForDate(sem, selectedDate);
+    const dayExam = getExamForDate(sem, selectedDate);
+    const dayOutOfTerm = isOutOfTermDate(sem, selectedDate);
     const isToday = selectedDate === todayStr();
     const isManualMode = sem.trackingMode === 'manual';
 
@@ -1020,12 +1051,22 @@ const AcademicOS = (() => {
           </div>
         </div>
 
-        ${dayVac && !isCustomDay ? `
+        ${dayExam && !isCustomDay ? `
+          <div class="out-of-term-banner" style="margin-top:10px;">
+            <span>Exam Day: <strong>${esc(dayExam.title)}</strong> (${esc(dayExam.time || 'TBA')}) — No regular lectures.</span>
+            <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddDayLecDrawer()">+ Add Ad-hoc</button>
+          </div>
+        ` : (dayVac && !isCustomDay ? `
           <div class="out-of-term-banner" style="margin-top:10px;">
             <span>Break Active: <strong>${esc(dayVac.label)}</strong> (No lectures counted).</span>
             <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddDayLecDrawer()">+ Add Ad-hoc</button>
           </div>
-        ` : ''}
+        ` : (dayOutOfTerm && !isManualMode && !isCustomDay ? `
+          <div class="out-of-term-banner" style="margin-top:10px;">
+            <span>${selectedDate > (sem.endDate || '') ? `Sem ${semNum} Term Ended (${esc(sem.endDate)})` : `Before Sem ${semNum} Start (${esc(sem.startDate)})`} — No regular lectures.</span>
+            <button type="button" class="btn btn-ghost btn-xs" onclick="AcademicOS.toggleAddDayLecDrawer()">+ Add Ad-hoc</button>
+          </div>
+        ` : ''))}
 
         ${showAddDayLecDrawer ? `
           <div class="add-subj-drawer" style="margin-top:10px;">
@@ -1089,7 +1130,9 @@ const AcademicOS = (() => {
               <div class="attend-sub" style="padding:12px 0;">
                 ${isManualMode
                   ? `Pre-timetable / Flexible mode (${esc(selDayCode)}): skipped days stay blank. Tap <strong>+ Lecture</strong> above to log Orientation, ad-hoc classes, or CR Duty.`
-                  : `No lectures scheduled for ${esc(selDayCode)}. Tap <strong>+ Lecture</strong> above to add an extra or ad-hoc class.`}
+                  : (dayExam || dayVac || dayOutOfTerm
+                    ? `No regular classes today. Tap <strong>+ Lecture</strong> above only if you had an extra revision session or CR Duty.`
+                    : `No lectures scheduled for ${esc(selDayCode)}. Tap <strong>+ Lecture</strong> above to add an extra or ad-hoc class.`)}
               </div>
             ` : selSlots.map((slot, idx) => {
               const ov = selDayRec && selDayRec.slots && selDayRec.slots[idx];
